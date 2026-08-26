@@ -158,6 +158,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 32521a7f66eaeba43865a5cdcd22545a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Plot
-  _plantPrefab: {fileID: 1112182153880490301, guid: 2a6224a418d0f4c4d979a3d9c7a3279b, type: 3}
+  _config: {fileID: 11400000, guid: 0f7ae6ce858bec743b2b1319e2eb43c3, type: 2}
   _plantSpawnPoint: {fileID: 8189987968679303010}
-  _growthDuration: 10

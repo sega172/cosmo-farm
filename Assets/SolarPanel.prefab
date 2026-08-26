@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 1362937202666545153}
   - component: {fileID: 2963194382407464049}
   - component: {fileID: 1224105336623547879}
+  - component: {fileID: 2445077842145897902}
   m_Layer: 0
   m_Name: SolarPanel
   m_TagString: Untagged
@@ -91,3 +92,16 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &2445077842145897902
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1640129216089330164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 152101af30d540a48b76bd6860547363, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SolarPanel
+  _config: {fileID: 11400000, guid: 48aca4ec5fdb8a94f9d2390601e34617, type: 2}
