@@ -14,6 +14,7 @@ public class Plot : MonoBehaviour, IEnergyConsumer
     private float _growthTimeElapsed;
     private Coroutine _growthCoroutine;
     private bool _hasPower = true;
+    private string _lastHarvestInfo = string.Empty;
 
     public float ConsumptionRate => _config != null ? _config.EnergyConsumptionRate : 0f;
     public bool IsConsuming => _state == PlotState.Growing;
@@ -85,8 +86,16 @@ public class Plot : MonoBehaviour, IEnergyConsumer
     {
         if (_config == null || _config.PlantPrefab == null) return;
 
+        // Проверяем наличие семян
+        if (InventoryManager.Instance != null && !InventoryManager.Instance.RemoveSeeds(_config.CropId, 1))
+        {
+            PlotTooltip.Instance?.Show("⚠️ Нет семян для посадки!");
+            return;
+        }
+
         _state = PlotState.Growing;
         _growthTimeElapsed = 0f;
+        _lastHarvestInfo = string.Empty;
 
         if (_progressBar != null)
         {
@@ -112,6 +121,20 @@ public class Plot : MonoBehaviour, IEnergyConsumer
     private void Harvest()
     {
         _state = PlotState.Empty;
+
+        // Расчет выпадения семян по AnimationCurve
+        float sample = Random.value;
+        float curveVal = _config.DropProbabilityCurve != null ? _config.DropProbabilityCurve.Evaluate(sample) : sample;
+        curveVal = Mathf.Clamp01(curveVal);
+        int seedsDropped = Mathf.RoundToInt(Mathf.Lerp(_config.MinSeeds, _config.MaxSeeds, curveVal));
+
+        if (InventoryManager.Instance != null)
+        {
+            InventoryManager.Instance.AddCrops(_config.CropId, 1);
+            InventoryManager.Instance.AddSeeds(_config.CropId, seedsDropped);
+        }
+
+        _lastHarvestInfo = $"+1 {_config.CropDisplayName}, +{seedsDropped} Семени";
 
         if (_progressBar != null)
         {
@@ -173,7 +196,7 @@ public class Plot : MonoBehaviour, IEnergyConsumer
         float targetDuration = _config != null ? _config.GrowthDuration : 10f;
         return _state switch
         {
-            PlotState.Empty   => "Пусто",
+            PlotState.Empty   => !string.IsNullOrEmpty(_lastHarvestInfo) ? $"Пусто ({_lastHarvestInfo})" : "Пусто",
             PlotState.Growing => _hasPower
                 ? $"Растёт: {Mathf.CeilToInt(targetDuration - _growthTimeElapsed)} сек"
                 : "⚠️ Нет питания! Рост остановлен.",
