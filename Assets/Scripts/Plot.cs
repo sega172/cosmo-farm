@@ -7,6 +7,7 @@ public class Plot : MonoBehaviour, IEnergyConsumer
 
     [SerializeField] private PlotConfig _config;
     [SerializeField] private Transform _plantSpawnPoint;
+    [SerializeField] private ProgressBar _progressBar;
 
     private PlotState _state = PlotState.Empty;
     private GameObject _currentPlant;
@@ -30,6 +31,15 @@ public class Plot : MonoBehaviour, IEnergyConsumer
         if (EnergyManager.Instance != null)
         {
             EnergyManager.Instance.UnregisterConsumer(this);
+        }
+    }
+
+    private void Start()
+    {
+        if (_progressBar != null)
+        {
+            _progressBar.SetColor(new Color(0.2f, 0.9f, 0.2f));
+            _progressBar.SetVisible(false);
         }
     }
 
@@ -78,6 +88,12 @@ public class Plot : MonoBehaviour, IEnergyConsumer
         _state = PlotState.Growing;
         _growthTimeElapsed = 0f;
 
+        if (_progressBar != null)
+        {
+            _progressBar.SetProgress(0f);
+            _progressBar.SetVisible(true);
+        }
+
         Transform spawnPoint = _plantSpawnPoint != null ? _plantSpawnPoint : transform;
         _currentPlant = Instantiate(_config.PlantPrefab, spawnPoint.position, Quaternion.identity, transform);
 
@@ -96,6 +112,11 @@ public class Plot : MonoBehaviour, IEnergyConsumer
     private void Harvest()
     {
         _state = PlotState.Empty;
+
+        if (_progressBar != null)
+        {
+            _progressBar.SetVisible(false);
+        }
 
         if (EnergyManager.Instance != null)
         {
@@ -125,11 +146,20 @@ public class Plot : MonoBehaviour, IEnergyConsumer
             if (_hasPower)
             {
                 _growthTimeElapsed += Time.deltaTime;
+                if (_progressBar != null)
+                {
+                    _progressBar.SetProgress(_growthTimeElapsed / targetDuration);
+                }
             }
             yield return null;
         }
 
         _state = PlotState.Ready;
+        if (_progressBar != null)
+        {
+            _progressBar.SetVisible(false);
+        }
+
         _currentPlant?.GetComponent<PlantVisual>()?.SetReady();
 
         if (EnergyManager.Instance != null)

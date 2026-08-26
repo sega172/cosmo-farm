@@ -160,3 +160,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Plot
   _config: {fileID: 11400000, guid: 0f7ae6ce858bec743b2b1319e2eb43c3, type: 2}
   _plantSpawnPoint: {fileID: 8189987968679303010}
+  _progressBar: {fileID: 0}

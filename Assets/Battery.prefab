@@ -160,6 +160,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Battery
   _config: {fileID: 11400000, guid: 9484cc275d362fd4cac4fa6adec614da, type: 2}
+  _progressBar: {fileID: 0}
 --- !u!1 &6168434798351669096
 GameObject:
   m_ObjectHideFlags: 0

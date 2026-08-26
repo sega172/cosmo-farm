@@ -3,8 +3,11 @@ using UnityEngine;
 public class SolarPanel : MonoBehaviour, IEnergyProducer
 {
     [SerializeField] private GeneratorConfig _config;
+    [SerializeField] private ProgressBar _progressBar;
 
-    public float ProductionRate => _config != null ? _config.ProductionRate : 0f;
+    private float _dustLevel;
+
+    public float ProductionRate => _config != null ? _config.ProductionRate * (1f - _dustLevel) : 0f;
     public bool IsProducing => gameObject.activeInHierarchy;
 
     private void OnEnable()
@@ -29,5 +32,59 @@ public class SolarPanel : MonoBehaviour, IEnergyProducer
         {
             EnergyManager.Instance.RegisterProducer(this);
         }
+    }
+
+    private void Update()
+    {
+        if (_config != null && _dustLevel < 1f)
+        {
+            _dustLevel += _config.DustAccumulationRate * Time.deltaTime;
+            _dustLevel = Mathf.Clamp01(_dustLevel);
+        }
+
+        if (_progressBar != null)
+        {
+            float efficiency = 1f - _dustLevel;
+            _progressBar.SetProgress(efficiency);
+            _progressBar.SetColor(Color.Lerp(Color.red, Color.green, efficiency));
+        }
+    }
+
+    private void OnMouseDown()
+    {
+        _dustLevel = 0f;
+        PlotTooltip.Instance?.Show(GetStatusText());
+    }
+
+    private void OnMouseEnter()
+    {
+        PlotTooltip.Instance?.Show(GetStatusText());
+    }
+
+    private void OnMouseOver()
+    {
+        PlotTooltip.Instance?.Show(GetStatusText());
+    }
+
+    private void OnMouseExit()
+    {
+        PlotTooltip.Instance?.Hide();
+    }
+
+    private string GetStatusText()
+    {
+        if (_config == null) return string.Empty;
+
+        float current = ProductionRate;
+        float percent = (1f - _dustLevel) * 100f;
+
+        Color dustColor = Color.Lerp(Color.green, Color.red, _dustLevel);
+        string hexColor = ColorUtility.ToHtmlStringRGB(dustColor);
+
+        string title = "<b>Солнечная панель</b>";
+        string prodText = $"Выработка: {current:F1} ед/с ({percent:F0}%)";
+        string dustText = $"<color=#{hexColor}>Загрязнение: {Mathf.RoundToInt(_dustLevel * 100f)}%</color>";
+
+        return $"{title}\n{prodText}\n{dustText}";
     }
 }

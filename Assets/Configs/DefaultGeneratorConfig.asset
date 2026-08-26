@@ -13,3 +13,4 @@ MonoBehaviour:
   m_Name: DefaultGeneratorConfig
   m_EditorClassIdentifier: Assembly-CSharp::GeneratorConfig
   _productionRate: 15
+  _dustAccumulationRate: 0.02
