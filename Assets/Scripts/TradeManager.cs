@@ -8,12 +8,14 @@ public struct TradeFlightOrder
     public string ProductId;
     public int RewardMoney;
     public int DeliveredSeeds;
+    public int DeliveredCrops;
 
-    public TradeFlightOrder(string productId, int rewardMoney, int deliveredSeeds)
+    public TradeFlightOrder(string productId, int rewardMoney, int deliveredSeeds, int deliveredCrops)
     {
         ProductId = productId;
         RewardMoney = rewardMoney;
         DeliveredSeeds = deliveredSeeds;
+        DeliveredCrops = deliveredCrops;
     }
 }
 
@@ -61,12 +63,9 @@ public class TradeManager : MonoBehaviour
         if (config == null) return 0;
 
         string key = $"Trade_Demand_{productId}";
-        if (!PlayerPrefs.HasKey(key))
+        if (!PlayerPrefs.HasKey(key) || PlayerPrefs.GetInt(key) <= 0)
         {
-            int initialDemand = UnityEngine.Random.Range(config.MinDemand, config.MaxDemand + 1);
-            PlayerPrefs.SetInt(key, initialDemand);
-            PlayerPrefs.Save();
-            return initialDemand;
+            RefreshDemand(productId);
         }
 
         return PlayerPrefs.GetInt(key, config.MinDemand);
@@ -77,7 +76,11 @@ public class TradeManager : MonoBehaviour
         var config = GetConfig(productId);
         if (config == null) return;
 
-        int newDemand = UnityEngine.Random.Range(config.MinDemand, config.MaxDemand + 1);
+        float mult = MarsColonyManager.Instance != null ? MarsColonyManager.Instance.GetDemandMultiplier() : 1f;
+        int minD = Mathf.Max(1, Mathf.RoundToInt(config.MinDemand * mult));
+        int maxD = Mathf.Max(minD, Mathf.RoundToInt(config.MaxDemand * mult));
+        int newDemand = UnityEngine.Random.Range(minD, maxD + 1);
+
         PlayerPrefs.SetInt($"Trade_Demand_{productId}", newDemand);
         PlayerPrefs.Save();
         OnTradeDataChanged?.Invoke();
@@ -115,7 +118,7 @@ public class TradeManager : MonoBehaviour
         }
 
         int rewardMoney = cropsToSell * config.BaseSellPrice;
-        var order = new TradeFlightOrder(productId, rewardMoney, seedsToBuy);
+        var order = new TradeFlightOrder(productId, rewardMoney, seedsToBuy, cropsToSell);
 
         OnTradeDataChanged?.Invoke();
 
@@ -140,8 +143,13 @@ public class TradeManager : MonoBehaviour
             InventoryManager.Instance.AddSeeds(order.ProductId, order.DeliveredSeeds);
         }
 
+        if (order.DeliveredCrops > 0)
+        {
+            MarsColonyManager.Instance?.OnCropsDelivered(order.DeliveredCrops);
+        }
+
         // Если спрос Марса был полностью удовлетворен, генерируем новый
-        int remainingDemand = GetDemand(order.ProductId);
+        int remainingDemand = PlayerPrefs.GetInt($"Trade_Demand_{order.ProductId}", 0);
         if (remainingDemand <= 0)
         {
             RefreshDemand(order.ProductId);
