@@ -8,6 +8,7 @@ public class InventoryManager : MonoBehaviour
     public static InventoryManager Instance { get; private set; }
 
     [SerializeField] private int _defaultStartingSeeds = 5;
+    [SerializeField] private int _defaultStartingMoney = 50;
 
     private void Awake()
     {
@@ -20,6 +21,33 @@ public class InventoryManager : MonoBehaviour
         {
             Destroy(gameObject);
         }
+    }
+
+    public int GetMoney()
+    {
+        return PlayerPrefs.GetInt("Inventory_Money", 0);
+    }
+
+    public void AddMoney(int amount)
+    {
+        if (amount <= 0) return;
+        int current = GetMoney();
+        PlayerPrefs.SetInt("Inventory_Money", current + amount);
+        PlayerPrefs.Save();
+        OnInventoryChanged?.Invoke();
+    }
+
+    public bool RemoveMoney(int amount)
+    {
+        int current = GetMoney();
+        if (current >= amount)
+        {
+            PlayerPrefs.SetInt("Inventory_Money", current - amount);
+            PlayerPrefs.Save();
+            OnInventoryChanged?.Invoke();
+            return true;
+        }
+        return false;
     }
 
     public int GetCropCount(string cropId)
@@ -39,6 +67,19 @@ public class InventoryManager : MonoBehaviour
         PlayerPrefs.SetInt($"Inventory_Crop_{cropId}", current + amount);
         PlayerPrefs.Save();
         OnInventoryChanged?.Invoke();
+    }
+
+    public bool RemoveCrops(string cropId, int amount)
+    {
+        int current = GetCropCount(cropId);
+        if (current >= amount)
+        {
+            PlayerPrefs.SetInt($"Inventory_Crop_{cropId}", current - amount);
+            PlayerPrefs.Save();
+            OnInventoryChanged?.Invoke();
+            return true;
+        }
+        return false;
     }
 
     public void AddSeeds(string cropId, int amount)
@@ -68,7 +109,14 @@ public class InventoryManager : MonoBehaviour
         if (!PlayerPrefs.HasKey("Inventory_Initialized"))
         {
             PlayerPrefs.SetInt("Inventory_Seed_redis", _defaultStartingSeeds);
+            PlayerPrefs.SetInt("Inventory_Money", _defaultStartingMoney);
             PlayerPrefs.SetInt("Inventory_Initialized", 1);
+            PlayerPrefs.Save();
+        }
+        else if (!PlayerPrefs.HasKey("Inventory_Initialized_Money"))
+        {
+            PlayerPrefs.SetInt("Inventory_Money", _defaultStartingMoney);
+            PlayerPrefs.SetInt("Inventory_Initialized_Money", 1);
             PlayerPrefs.Save();
         }
     }
