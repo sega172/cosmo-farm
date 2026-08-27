@@ -32,6 +32,11 @@ public class InventoryUI : MonoBehaviour
         if (_warehousePanel != null)
         {
             _warehousePanel.SetActive(false);
+            var img = _warehousePanel.GetComponent<UnityEngine.UI.Image>();
+            if (img != null)
+            {
+                img.raycastTarget = false;
+            }
         }
 
         UpdateUI();
