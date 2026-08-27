@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -17,8 +16,11 @@ public class RobotManagementUI : MonoBehaviour
     [SerializeField] private Button _cycleRoleButton;
     [SerializeField] private Button _selectNextRobotButton;
 
-    private int _selectedRobotIndex;
+    private TextMeshProUGUI _totalRobotsText;
+    private Dictionary<RobotRole, TextMeshProUGUI> _roleCountTexts = new Dictionary<RobotRole, TextMeshProUGUI>();
+    private TMP_FontAsset _uiFont;
     private bool _isSubscribed;
+    private bool _isBuilt;
 
     private void Awake()
     {
@@ -39,19 +41,20 @@ public class RobotManagementUI : MonoBehaviour
         Subscribe();
     }
 
-    private void OnDisable()
-    {
-        Unsubscribe();
-    }
-
     private void Start()
     {
         Subscribe();
         RefreshUI();
     }
 
+    private void OnDisable()
+    {
+        Unsubscribe();
+    }
+
     public void Open()
     {
+        BuildUI();
         if (PanelManager.Instance != null)
         {
             PanelManager.Instance.OpenPanel(_panelRoot, Close);
@@ -80,34 +83,7 @@ public class RobotManagementUI : MonoBehaviour
         }
     }
 
-    public void CycleSelectedRobotRole()
-    {
-        if (RobotManager.Instance == null) return;
-        var robots = RobotManager.Instance.Robots;
-        if (robots.Count == 0) return;
-
-        if (_selectedRobotIndex < 0 || _selectedRobotIndex >= robots.Count)
-        {
-            _selectedRobotIndex = 0;
-        }
-
-        Robot robot = robots[_selectedRobotIndex];
-        if (robot == null) return;
-
-        RobotRole nextRole = robot.CurrentRole switch
-        {
-            RobotRole.Cleaner => RobotRole.Farmer,
-            RobotRole.Farmer => RobotRole.Engineer,
-            RobotRole.Engineer => RobotRole.Universal,
-            RobotRole.Universal => RobotRole.Cleaner,
-            _ => RobotRole.Universal
-        };
-
-        robot.SetRole(nextRole);
-        RefreshUI();
-    }
-
-    public void BuyRobotClicked()
+    private void BuyRobotClicked()
     {
         if (RobotManager.Instance != null)
         {
@@ -119,12 +95,48 @@ public class RobotManagementUI : MonoBehaviour
         }
     }
 
-    public void SelectNextRobot()
+    private void MoveUniversalToRole(RobotRole targetRole)
     {
-        if (RobotManager.Instance == null || RobotManager.Instance.Robots.Count == 0) return;
+        if (RobotManager.Instance == null) return;
+        var robots = RobotManager.Instance.Robots;
 
-        _selectedRobotIndex = (_selectedRobotIndex + 1) % RobotManager.Instance.Robots.Count;
-        RefreshUI();
+        Robot universalRobot = null;
+        for (int i = 0; i < robots.Count; i++)
+        {
+            if (robots[i] != null && robots[i].CurrentRole == RobotRole.Universal)
+            {
+                universalRobot = robots[i];
+                break;
+            }
+        }
+
+        if (universalRobot != null)
+        {
+            universalRobot.SetRole(targetRole);
+            RefreshUI();
+        }
+    }
+
+    private void MoveRoleToUniversal(RobotRole currentRole)
+    {
+        if (RobotManager.Instance == null) return;
+        var robots = RobotManager.Instance.Robots;
+
+        Robot targetRobot = null;
+        for (int i = 0; i < robots.Count; i++)
+        {
+            if (robots[i] != null && robots[i].CurrentRole == currentRole)
+            {
+                targetRobot = robots[i];
+                break;
+            }
+        }
+
+        if (targetRobot != null)
+        {
+            targetRobot.SetRole(RobotRole.Universal);
+            RefreshUI();
+        }
     }
 
     private void SetupListeners()
@@ -132,8 +144,6 @@ public class RobotManagementUI : MonoBehaviour
         if (_openButton != null) _openButton.onClick.AddListener(Open);
         if (_closeButton != null) _closeButton.onClick.AddListener(ClosePanelRequested);
         if (_buyRobotButton != null) _buyRobotButton.onClick.AddListener(BuyRobotClicked);
-        if (_cycleRoleButton != null) _cycleRoleButton.onClick.AddListener(CycleSelectedRobotRole);
-        if (_selectNextRobotButton != null) _selectNextRobotButton.onClick.AddListener(SelectNextRobot);
     }
 
     private void Subscribe()
@@ -160,11 +170,168 @@ public class RobotManagementUI : MonoBehaviour
         _isSubscribed = false;
     }
 
+    private void BuildUI()
+    {
+        if (_isBuilt) return;
+
+        if (_robotListText != null)
+        {
+            _uiFont = _robotListText.font;
+            _robotListText.gameObject.SetActive(false);
+        }
+        if (_cycleRoleButton != null) _cycleRoleButton.gameObject.SetActive(false);
+        if (_selectNextRobotButton != null) _selectNextRobotButton.gameObject.SetActive(false);
+
+        if (_closeButton != null)
+        {
+            RectTransform closeRect = _closeButton.GetComponent<RectTransform>();
+            closeRect.anchorMin = new Vector2(0.88f, 0.88f);
+            closeRect.anchorMax = new Vector2(0.96f, 0.96f);
+            closeRect.offsetMin = Vector2.zero;
+            closeRect.offsetMax = Vector2.zero;
+        }
+
+        if (_buyRobotCostText != null)
+        {
+            RectTransform costRect = _buyRobotCostText.GetComponent<RectTransform>();
+            costRect.anchorMin = new Vector2(0.05f, 0.18f);
+            costRect.anchorMax = new Vector2(0.95f, 0.25f);
+            costRect.offsetMin = Vector2.zero;
+            costRect.offsetMax = Vector2.zero;
+            _buyRobotCostText.alignment = TextAlignmentOptions.Center;
+        }
+        if (_buyRobotButton != null)
+        {
+            RectTransform buyRect = _buyRobotButton.GetComponent<RectTransform>();
+            buyRect.anchorMin = new Vector2(0.05f, 0.05f);
+            buyRect.anchorMax = new Vector2(0.95f, 0.15f);
+            buyRect.offsetMin = Vector2.zero;
+            buyRect.offsetMax = Vector2.zero;
+        }
+
+        CreateText(_panelRoot.transform, "УПРАВЛЕНИЕ РОБОТАМИ", 22f, TextAlignmentOptions.Left, new Vector2(0.05f, 0.88f), new Vector2(0.85f, 0.96f));
+
+        _totalRobotsText = CreateText(_panelRoot.transform, "Всего ботов: 0 шт.", 16f, TextAlignmentOptions.Left, new Vector2(0.05f, 0.80f), new Vector2(0.95f, 0.87f));
+
+        CreateRoleRow(RobotRole.Universal, "Универсалы", 0.65f, 0.73f);
+        CreateRoleRow(RobotRole.Cleaner, "Очистители", 0.54f, 0.62f);
+        CreateRoleRow(RobotRole.Farmer, "Фермеры", 0.43f, 0.51f);
+        CreateRoleRow(RobotRole.Engineer, "Инженеры", 0.32f, 0.40f);
+
+        _isBuilt = true;
+    }
+
+    private void CreateRoleRow(RobotRole role, string displayName, float yMin, float yMax)
+    {
+        CreateText(_panelRoot.transform, displayName, 16f, TextAlignmentOptions.Left, new Vector2(0.05f, yMin), new Vector2(0.45f, yMax));
+
+        if (role != RobotRole.Universal)
+        {
+            CreateButton(_panelRoot.transform, "-", () => MoveRoleToUniversal(role), new Vector2(0.50f, yMin), new Vector2(0.60f, yMax));
+
+            var countText = CreateText(_panelRoot.transform, "0", 16f, TextAlignmentOptions.Center, new Vector2(0.62f, yMin), new Vector2(0.78f, yMax));
+            _roleCountTexts[role] = countText;
+
+            CreateButton(_panelRoot.transform, "+", () => MoveUniversalToRole(role), new Vector2(0.80f, yMin), new Vector2(0.90f, yMax));
+        }
+        else
+        {
+            var countText = CreateText(_panelRoot.transform, "0", 16f, TextAlignmentOptions.Center, new Vector2(0.62f, yMin), new Vector2(0.78f, yMax));
+            _roleCountTexts[role] = countText;
+        }
+    }
+
+    private RectTransform CreatePanel(Transform parent, string name, Color color, Vector2 anchorMin, Vector2 anchorMax)
+    {
+        GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(parent, false);
+        Image img = go.GetComponent<Image>();
+        img.color = color;
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        return rect;
+    }
+
+    private TextMeshProUGUI CreateText(Transform parent, string text, float fontSize, TextAlignmentOptions align, Vector2 anchorMin, Vector2 anchorMax)
+    {
+        GameObject go = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+        go.transform.SetParent(parent, false);
+        TextMeshProUGUI tmp = go.GetComponent<TextMeshProUGUI>();
+        tmp.text = text;
+        tmp.fontSize = fontSize;
+        tmp.alignment = align;
+        tmp.color = Color.white;
+        if (_uiFont != null) tmp.font = _uiFont;
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        return tmp;
+    }
+
+    private Button CreateButton(Transform parent, string label, System.Action onClick, Vector2 anchorMin, Vector2 anchorMax)
+    {
+        GameObject go = new GameObject("Button", typeof(RectTransform), typeof(Image), typeof(Button));
+        go.transform.SetParent(parent, false);
+        Image img = go.GetComponent<Image>();
+        img.color = new Color(0.18f, 0.24f, 0.32f, 0.9f);
+        Button btn = go.GetComponent<Button>();
+        btn.onClick.AddListener(() => onClick?.Invoke());
+
+        CreateText(go.transform, label, 14f, TextAlignmentOptions.Center, Vector2.zero, Vector2.one);
+
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        return btn;
+    }
+
     private void RefreshUI()
     {
         if (RobotManager.Instance == null) return;
 
+        BuildUI();
+
         var robots = RobotManager.Instance.Robots;
+        int totalCount = robots.Count;
+
+        if (_totalRobotsText != null)
+        {
+            _totalRobotsText.text = $"Всего ботов: <color=#5AC8FA>{totalCount}</color> шт.";
+        }
+
+        Dictionary<RobotRole, int> counts = new Dictionary<RobotRole, int>
+        {
+            { RobotRole.Universal, 0 },
+            { RobotRole.Cleaner, 0 },
+            { RobotRole.Farmer, 0 },
+            { RobotRole.Engineer, 0 }
+        };
+
+        for (int i = 0; i < robots.Count; i++)
+        {
+            if (robots[i] != null)
+            {
+                counts[robots[i].CurrentRole]++;
+            }
+        }
+
+        foreach (var pair in _roleCountTexts)
+        {
+            if (pair.Value != null)
+            {
+                pair.Value.text = pair.Key == RobotRole.Universal
+                    ? $"<b>{counts[pair.Key]}</b>"
+                    : counts[pair.Key].ToString();
+            }
+        }
+
         int cost = RobotManager.Instance.GetNextRobotCost();
         int money = InventoryManager.Instance != null ? InventoryManager.Instance.GetMoney() : 0;
 
@@ -176,38 +343,6 @@ public class RobotManagementUI : MonoBehaviour
         if (_buyRobotButton != null)
         {
             _buyRobotButton.interactable = money >= cost;
-        }
-
-        if (_robotListText != null)
-        {
-            if (robots.Count == 0)
-            {
-                _robotListText.text = "Нет доступных авто-ботов.\nКупите первого робота за монеты.";
-                return;
-            }
-
-            StringBuilder sb = new StringBuilder();
-            sb.AppendLine($"<b>ПАРК РОБОТОВ ({robots.Count} шт.)</b>");
-
-            for (int i = 0; i < robots.Count; i++)
-            {
-                Robot robot = robots[i];
-                if (robot == null) continue;
-
-                string selectedMarker = i == _selectedRobotIndex ? "> " : "  ";
-                string roleName = robot.GetRoleNameRu();
-                string stateText = robot.State switch
-                {
-                    RobotState.Idle => "<color=#8E8E93>Ожидание</color>",
-                    RobotState.MovingToTask => "<color=#5AC8FA>В пути</color>",
-                    RobotState.Working => "<color=#34C759>Работает</color>",
-                    _ => string.Empty
-                };
-
-                sb.AppendLine($"{selectedMarker}<b>Бот #{i + 1}</b> — Роль: <color=#FFCC00>[{roleName}]</color> ({stateText})");
-            }
-
-            _robotListText.text = sb.ToString();
         }
     }
 }
