@@ -11,6 +11,7 @@ public class PlotConfig : ScriptableObject
     [SerializeField] private int _minSeeds = 1;
     [SerializeField] private int _maxSeeds = 3;
     [SerializeField] private int _harvestAmount = 1;
+    [SerializeField] private Color _plotColor = new Color(0.42f, 0.25f, 0.12f, 1f);
     [SerializeField] private AnimationCurve _dropProbabilityCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
 
     public float GrowthDuration => _growthDuration;
@@ -21,5 +22,6 @@ public class PlotConfig : ScriptableObject
     public int MinSeeds => _minSeeds;
     public int MaxSeeds => _maxSeeds;
     public int HarvestAmount => _harvestAmount;
+    public Color PlotColor => _plotColor;
     public AnimationCurve DropProbabilityCurve => _dropProbabilityCurve;
 }

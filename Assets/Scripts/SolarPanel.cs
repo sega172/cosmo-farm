@@ -6,6 +6,7 @@ public class SolarPanel : MonoBehaviour, IEnergyProducer
     [SerializeField] private ProgressBar _progressBar;
 
     private float _dustLevel;
+    private BuildingCondition _condition;
 
     public float DustLevel => _dustLevel;
 
@@ -15,11 +16,15 @@ public class SolarPanel : MonoBehaviour, IEnergyProducer
         {
             if (_config == null) return 0f;
             float eventSolarMult = EventManager.Instance != null ? EventManager.Instance.GetTotalSolarEfficiencyMultiplier() : 1f;
-            return _config.ProductionRate * (1f - _dustLevel) * eventSolarMult;
+            float conditionMultiplier = _condition != null ? _condition.EfficiencyMultiplier : 1f;
+            float technologyMultiplier = TechnologyManager.Instance != null
+                ? TechnologyManager.Instance.GetModifier(TechnologyModifierType.EnergyProduction)
+                : 1f;
+            return _config.ProductionRate * (1f - _dustLevel) * eventSolarMult * conditionMultiplier * technologyMultiplier;
         }
     }
 
-    public bool IsProducing => gameObject.activeInHierarchy;
+    public bool IsProducing => gameObject.activeInHierarchy && (_condition == null || _condition.CanOperate);
 
     private void OnEnable()
     {
@@ -39,6 +44,7 @@ public class SolarPanel : MonoBehaviour, IEnergyProducer
 
     private void Start()
     {
+        _condition = GetComponent<BuildingCondition>();
         if (EnergyManager.Instance != null)
         {
             EnergyManager.Instance.RegisterProducer(this);

@@ -20,6 +20,7 @@ MonoBehaviour:
   _minSeeds: 1
   _maxSeeds: 3
   _harvestAmount: 1
+  _plotColor: {r: 0.56, g: 0.22, b: 0.18, a: 1}
   _dropProbabilityCurve:
     serializedVersion: 2
     m_Curve:

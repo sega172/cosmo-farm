@@ -5,7 +5,11 @@ public class Battery : MonoBehaviour, IEnergyStorage
     [SerializeField] private BatteryConfig _config;
     [SerializeField] private ProgressBar _progressBar;
 
-    public float Capacity => _config != null ? _config.Capacity : 0f;
+    private BuildingCondition _condition;
+
+    public float Capacity => _config != null
+        ? _config.Capacity * (_condition != null ? _condition.EfficiencyMultiplier : 1f)
+        : 0f;
 
     private void OnEnable()
     {
@@ -25,6 +29,7 @@ public class Battery : MonoBehaviour, IEnergyStorage
 
     private void Start()
     {
+        _condition = GetComponent<BuildingCondition>();
         if (EnergyManager.Instance != null)
         {
             EnergyManager.Instance.RegisterStorage(this);

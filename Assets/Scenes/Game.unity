@@ -6308,15 +6308,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MarsUI
   _panelRoot: {fileID: 1862366888}
-  _populationText: {fileID: 585906330}
-  _foodSupplyText: {fileID: 1226563119}
-  _foodSupplyFill: {fileID: 1265682967}
-  _developmentLevelText: {fileID: 1967381496}
-  _developmentProgressText: {fileID: 312932007}
-  _developmentProgressFill: {fileID: 1080019548}
-  _demandMultiplierText: {fileID: 954989881}
-  _colonyStatusText: {fileID: 535009299}
-  _closeButton: {fileID: 992509075}
   _openButton: {fileID: 1042489744}
 --- !u!1 &1015655910
 GameObject:
@@ -7308,9 +7299,14 @@ MonoBehaviour:
   _camera: {fileID: 1040178624}
   _platform: {fileID: 1031109852}
   _canvas: {fileID: 1777116173}
-  _plotPrefab: {fileID: 1884961550680790345, guid: a90a00ede63dcd249a645aeaee3ced7d, type: 3}
-  _solarPanelPrefab: {fileID: 8248789439828225107, guid: 9d57ad93ef2832b4383bafe45188071e, type: 3}
-  _batteryPrefab: {fileID: 3778469174121457696, guid: aa9977ccac9bf5044928d87a28096b39, type: 3}
+  _buildingDefinitions:
+  - {fileID: 11400000, guid: db009b444c925b74485a22149820a2d7, type: 2}
+  - {fileID: 11400000, guid: 9803ee51b7730194190e527599c16e0f, type: 2}
+  - {fileID: 11400000, guid: ada5b148192b77c4ca1d3042f7989df0, type: 2}
+  - {fileID: 11400000, guid: d06a7020c1232094fbc0e22020ecd009, type: 2}
+  - {fileID: 11400000, guid: 96f1b7ddb3a3fd9428010f0a3d5113b4, type: 2}
+  - {fileID: 11400000, guid: 0d2fe482a2efa1146970b5ce8d967117, type: 2}
+  _platformExpansionConfig: {fileID: 11400000, guid: b424cc61ea0b2d94fbdb7741d5d0fab4, type: 2}
   _cellSize: 10
   _gridSize: 5
 --- !u!4 &1168257902
@@ -12755,6 +12751,68 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2014285635}
   m_CullTransparentMesh: 1
+--- !u!1 &2020895726
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2020895729}
+  - component: {fileID: 2020895728}
+  - component: {fileID: 2020895727}
+  m_Layer: 0
+  m_Name: TechnologySystem
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2020895727
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2020895726}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2ad81ade80c7254b92af24a5daebadb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TechnologyUI
+  _canvas: {fileID: 1777116173}
+--- !u!114 &2020895728
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2020895726}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d9768129fa5643b44906b6c4bc28fb39, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TechnologyManager
+  _technologyDefinitions:
+  - {fileID: 11400000, guid: 78851cef27c72b4419886e7eddf3b87a, type: 2}
+  _saveInterval: 1
+  _uiUpdateInterval: 0.2
+--- !u!4 &2020895729
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2020895726}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2027353934
 GameObject:
   m_ObjectHideFlags: 0
@@ -13823,3 +13881,4 @@ SceneRoots:
   - {fileID: 1532096334}
   - {fileID: 361536589}
   - {fileID: 1168257902}
+  - {fileID: 2020895729}

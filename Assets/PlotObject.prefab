@@ -159,5 +159,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Plot
   _config: {fileID: 11400000, guid: 0f7ae6ce858bec743b2b1319e2eb43c3, type: 2}
+  _availableConfigs:
+  - {fileID: 11400000, guid: 0f7ae6ce858bec743b2b1319e2eb43c3, type: 2}
+  - {fileID: 11400000, guid: 6e231565ea90a2f429dce238f01acace, type: 2}
+  - {fileID: 11400000, guid: 92ee046d81680f942b40cf164ed38786, type: 2}
+  - {fileID: 11400000, guid: 673e0efa00520f147ab61e6f900fd4a8, type: 2}
+  - {fileID: 11400000, guid: 4619687aafccffa498c14fbe775dbf46, type: 2}
   _plantSpawnPoint: {fileID: 8189987968679303010}
   _progressBar: {fileID: 0}
+  _reconfigurationDuration: 4

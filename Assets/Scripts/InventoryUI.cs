@@ -117,6 +117,13 @@ public class InventoryUI : MonoBehaviour
             content.AppendLine(" шт.</color>");
         }
 
+        if (!_showSeeds)
+        {
+            content.Append("Биотопливо  <color=#7EE8A2>");
+            content.Append(InventoryManager.Instance.GetBiofuelCount());
+            content.AppendLine(" ед.</color>");
+        }
+
         _warehouseContentText.text = content.ToString().TrimEnd();
         SetTabVisuals();
     }

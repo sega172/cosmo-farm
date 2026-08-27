@@ -131,6 +131,25 @@ public class RobotManager : MonoBehaviour
         if (robot == null) return null;
         RobotRole role = robot.CurrentRole;
 
+        if (role == RobotRole.Engineer)
+        {
+            BuildingCondition[] conditions = FindObjectsOfType<BuildingCondition>();
+            BuildingCondition repairTarget = FindBestRepairTarget(conditions);
+            if (repairTarget != null && repairTarget.TryBeginRepair())
+            {
+                return new RobotTask(RobotTaskType.RepairEquipment, repairTarget, repairTarget.transform.position,
+                    repairTarget.RepairDuration);
+            }
+
+            Plot[] plots = FindObjectsOfType<Plot>();
+            for (int i = 0; i < plots.Length; i++)
+            {
+                Plot plot = plots[i];
+                if (plot == null || !plot.HasPendingReconfiguration || IsComponentAlreadyTargeted(plot)) continue;
+                return new RobotTask(RobotTaskType.ReconfigurePlot, plot, plot.transform.position, plot.ReconfigurationDuration);
+            }
+        }
+
         // 1. Задача очистки панелей (Cleaner или Universal)
         if (role == RobotRole.Cleaner || role == RobotRole.Universal)
         {
@@ -171,6 +190,22 @@ public class RobotManager : MonoBehaviour
         }
 
         return null;
+    }
+
+    private BuildingCondition FindBestRepairTarget(BuildingCondition[] conditions)
+    {
+        BuildingCondition bestTarget = null;
+        for (int i = 0; i < conditions.Length; i++)
+        {
+            BuildingCondition condition = conditions[i];
+            if (condition == null || !condition.NeedsRepair || IsComponentAlreadyTargeted(condition)) continue;
+            if (bestTarget == null || condition.State == BuildingConditionState.Broken)
+            {
+                bestTarget = condition;
+                if (condition.State == BuildingConditionState.Broken) break;
+            }
+        }
+        return bestTarget;
     }
 
     private Plot FindBestReadyPlot(Plot[] plots)

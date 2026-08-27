@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a3dba84094039e4682890734aedabf6, type: 3}
+  m_Name: PlotBuilding
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  _buildingTypeId: plot
+  _displayName: "\u0413\u0420\u042F\u0414\u041A\u0410"
+  _category: 1
+  _prefab: {fileID: 1884961550680790345, guid: a90a00ede63dcd249a645aeaee3ced7d, type: 3}
+  _constructionCost: 75
+  _demolitionRefundRatio: 0.5
+  _durabilityConfig: {fileID: 11400000, guid: 0bf28514732095c4f8aa0191e7ee9105, type: 2}

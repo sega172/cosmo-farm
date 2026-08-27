@@ -60,6 +60,11 @@ public class InventoryManager : MonoBehaviour
         return PlayerPrefs.GetInt($"Inventory_Seed_{cropId}", 0);
     }
 
+    public int GetBiofuelCount()
+    {
+        return PlayerPrefs.GetInt("Inventory_Biofuel", 0);
+    }
+
     public void AddCrops(string cropId, int amount)
     {
         if (amount <= 0) return;
@@ -102,6 +107,25 @@ public class InventoryManager : MonoBehaviour
             return true;
         }
         return false;
+    }
+
+    public void AddBiofuel(int amount)
+    {
+        if (amount <= 0) return;
+        PlayerPrefs.SetInt("Inventory_Biofuel", GetBiofuelCount() + amount);
+        PlayerPrefs.Save();
+        OnInventoryChanged?.Invoke();
+    }
+
+    public bool RemoveBiofuel(int amount)
+    {
+        int current = GetBiofuelCount();
+        if (amount <= 0 || current < amount) return false;
+
+        PlayerPrefs.SetInt("Inventory_Biofuel", current - amount);
+        PlayerPrefs.Save();
+        OnInventoryChanged?.Invoke();
+        return true;
     }
 
     private void InitializeInventoryIfNeeded()

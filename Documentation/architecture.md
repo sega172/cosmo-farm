@@ -12,7 +12,8 @@
 | `GameEventSystem` | `EventManager` | Случайные временные события |
 | `EnergySystem` | `EnergyManager` | Энергетический баланс |
 | `RobotSystem` | `RobotManager` | Парк роботов и распределение задач |
-| `BuildingSystem` | `BuildingSystem` | Панель и размещение построек |
+| `BuildingSystem` | `BuildingSystem` | Панель, размещение построек и расширение платформы |
+| `TechnologySystem` | `TechnologyManager`, `TechnologyUI` | Очки исследования, открытые технологии и их модификаторы |
 
 Также в сцене присутствуют `Canvas`, `EventSystem`, платформа, шаттл, стартовые грядки, солнечная панель и аккумулятор. Постройки имеют слой `Buildings`, роботы — слой `Robots`.
 
@@ -32,7 +33,9 @@ EventManager ── множители ─> MarsColonyManager
 EventManager ── множители ─> SolarPanel
 
 RobotManager ── задачи ────> Robot ──> Plot / SolarPanel
-BuildingSystem ── создаёт ─> Plot / SolarPanel / Battery
+BuildingSystem ── создаёт ─> Plot / SolarPanel / Battery / Processor / BiofuelGenerator
+ResearchStation ── очки ──> TechnologyManager ── модификаторы ──> здания / роботы / строительство
+InventoryManager ── сырьё ──> Processor ── biofuel ──> BiofuelGenerator ──> EnergyManager
 ```
 
 Менеджеры реализованы как scene singleton через статическое свойство `Instance`. UI получает данные напрямую из менеджеров и обновляется по их событиям.
@@ -42,10 +45,17 @@ BuildingSystem ── создаёт ─> Plot / SolarPanel / Battery
 Баланс культур, торговли, генераторов, аккумуляторов и событий вынесен в `ScriptableObject`:
 
 - `PlotConfig` — рост, расход энергии, урожай и выпадение семян;
+- `BuildingDefinition` — тип, категория, префаб, стоимость строительства и возврат при демонтаже;
+- `BuildingDurabilityConfig` — интервал и шанс поломки, эффективность повреждённого здания и длительность ремонта;
 - `TradeProductConfig` — цены, спрос, питание и вклад в развитие;
 - `GeneratorConfig` — выработка и накопление пыли;
 - `BatteryConfig` — дополнительная ёмкость;
 - `GameEventSO` — длительность и множители события.
+- `ResearchStationConfig` — скорость исследования и энергопотребление пункта;
+- `TechnologyDefinition` — цена технологии и набор мультипликативных модификаторов.
+- `ProcessingRecipeDefinition` — тип и количество сырья, выход биотоплива и длительность;
+- `ProcessorConfig` — энергопотребление и доступные рецепты;
+- `BiofuelGeneratorConfig` — выработка, расход топлива и ёмкость бака.
 
 Основные ассеты находятся в `Assets/Configs/`.
 
@@ -57,7 +67,8 @@ BuildingSystem ── создаёт ─> Plot / SolarPanel / Battery
 - `EnergyManager.OnEnergyChanged` обновляет энергетический UI.
 - `EventManager.OnEventsUpdated` обновляет список событий.
 - `RobotManager.OnRobotsUpdated` обновляет панель роботов.
+- `TechnologyManager.OnTechnologyChanged` обновляет очки, скорость исследования и доступность покупки технологии.
 
 ## Временные и постоянные данные
 
-Инвентарь, спрос, состояние колонии, количество роботов и их роли записываются в `PlayerPrefs`. Состояние объектов сцены, построенные в рантайме здания, текущая энергия, пыль, задачи роботов и активные события существуют только до перезапуска.
+Инвентарь, биотопливо, спрос, состояние колонии, количество роботов, их роли, очки и открытые технологии, а также версионированный снимок построек записываются в `PlayerPrefs`. Снимок здания содержит стабильный GUID, тип, клетку, поворот, состояние грядки, исправность, очередь переработчика и бак генератора. Текущая энергия, пыль, задачи роботов и активные события пока существуют только до перезапуска.

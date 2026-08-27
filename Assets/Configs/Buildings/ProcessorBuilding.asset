@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a3dba84094039e4682890734aedabf6, type: 3}
+  m_Name: ProcessorBuilding
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  _buildingTypeId: processor
+  _displayName: "\u041F\u0415\u0420\u0415\u0420\u0410\u0411\u041E\u0422\u0427\u0418\u041A"
+  _category: 4
+  _prefab: {fileID: 1779042254038742729, guid: ec246c2d84a82d24ea35ab7e99b830c9, type: 3}
+  _constructionCost: 500
+  _demolitionRefundRatio: 0.5
+  _durabilityConfig: {fileID: 11400000, guid: 0bf28514732095c4f8aa0191e7ee9105, type: 2}

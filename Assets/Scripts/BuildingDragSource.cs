@@ -3,15 +3,15 @@ using UnityEngine.EventSystems;
 
 public class BuildingDragSource : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
 {
-    private GameObject _prefab;
+    private BuildingDefinition _definition;
     private BuildingSystem _buildingSystem;
     private RectTransform _rectTransform;
     private bool _placementStarted;
 
-    public void Configure(BuildingSystem buildingSystem, GameObject prefab)
+    public void Configure(BuildingSystem buildingSystem, BuildingDefinition definition)
     {
         _buildingSystem = buildingSystem;
-        _prefab = prefab;
+        _definition = definition;
         _rectTransform = transform as RectTransform;
     }
 
@@ -26,7 +26,7 @@ public class BuildingDragSource : MonoBehaviour, IBeginDragHandler, IDragHandler
             && !RectTransformUtility.RectangleContainsScreenPoint(_rectTransform, eventData.position, eventData.pressEventCamera))
         {
             _placementStarted = true;
-            _buildingSystem?.BeginPlacement(_prefab, eventData.position);
+            _buildingSystem?.BeginPlacement(_definition, eventData.position);
         }
 
         if (!_placementStarted) return;

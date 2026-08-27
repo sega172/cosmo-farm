@@ -117,6 +117,19 @@ public class EventManager : MonoBehaviour
         return mult;
     }
 
+    public float GetTotalEquipmentDamageChance()
+    {
+        float chance = 0f;
+        for (int i = 0; i < _activeEvents.Count; i++)
+        {
+            if (_activeEvents[i].Config != null)
+            {
+                chance += _activeEvents[i].Config.EquipmentDamageChance;
+            }
+        }
+        return Mathf.Clamp01(chance);
+    }
+
     public void TriggerEvent(GameEventSO config)
     {
         if (config == null) return;

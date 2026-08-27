@@ -70,6 +70,13 @@ public class Robot : MonoBehaviour
 
     public void CancelTask()
     {
+        if (_currentTask != null
+            && _currentTask.TaskType == RobotTaskType.RepairEquipment
+            && _currentTask.TargetComponent is BuildingCondition condition)
+        {
+            condition.CancelRepair();
+        }
+
         _currentTask = null;
         _state = RobotState.Idle;
         _workTimer = 0f;
@@ -130,7 +137,10 @@ public class Robot : MonoBehaviour
         }
 
         _workTimer += Time.deltaTime;
-        float duration = Mathf.Max(0.5f, _currentTask.WorkDuration);
+        float technologyMultiplier = TechnologyManager.Instance != null
+            ? Mathf.Max(0.1f, TechnologyManager.Instance.GetModifier(TechnologyModifierType.RobotWorkSpeed))
+            : 1f;
+        float duration = Mathf.Max(0.5f, _currentTask.WorkDuration / technologyMultiplier);
 
         if (_progressBar != null)
         {
@@ -167,6 +177,18 @@ public class Robot : MonoBehaviour
                 if (task.TargetComponent is Plot readyPlot)
                 {
                     readyPlot.TryHarvest();
+                }
+                break;
+            case RobotTaskType.ReconfigurePlot:
+                if (task.TargetComponent is Plot reconfiguredPlot)
+                {
+                    reconfiguredPlot.CompleteReconfiguration();
+                }
+                break;
+            case RobotTaskType.RepairEquipment:
+                if (task.TargetComponent is BuildingCondition condition)
+                {
+                    condition.CompleteRepair();
                 }
                 break;
         }

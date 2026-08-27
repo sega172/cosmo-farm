@@ -20,6 +20,8 @@
 - [Колония и события](systems/colony-and-events.md) — население, питание, развитие и временные модификаторы.
 - [Роботы](systems/robots.md) — покупка, роли, подбор и выполнение задач.
 - [Строительство](systems/construction.md) — панель, drag-and-drop, сетка, проверка занятости и слои.
+- [Исследования и технологии](systems/technology.md) — исследовательский пункт, очки науки и модификаторы.
+- [Переработка и биотопливо](systems/processing-and-biofuel.md) — рецепты, очередь переработчика и топливный генератор.
 - [Интерфейс и ввод](systems/ui-and-input.md) — игровые панели, подсказки, камера и блокировка ввода.
 - [Сохранение и сброс](systems/persistence.md) — ключи `PlayerPrefs`, несохраняемые данные и отладочный сброс.
 
@@ -38,12 +40,14 @@
 | Колония | `MarsColonyManager.cs`, `MarsUI.cs` |
 | События | `Assets/Scripts/Events/` |
 | Роботы | `Assets/Scripts/Robots/` |
-| Строительство | `BuildingSystem.cs`, `BuildingDragSource.cs` |
+| Строительство | `BuildingSystem.cs`, `BuildingDragSource.cs`, `Assets/Scripts/Buildings/` |
+| Технологии | `TechnologyManager.cs`, `TechnologyDefinition.cs`, `ResearchStation.cs`, `TechnologyUI.cs` |
+| Переработка | `Processor.cs`, `ProcessingRecipeDefinition.cs`, `BiofuelGenerator.cs`, `BuildingLogistics.cs` |
 | Общий UI | `PlotTooltip.cs`, `ProgressBar.cs`, `UIInputBlocker.cs` |
 
 ## Известные незавершённые части
 
-- Построенные во время игры объекты не сохраняются между запусками.
+- Состав, типы, клетки, поворот зданий, выбор культуры, очередь переработки и бак генератора сохраняются; состояние общей энергетической сети пока не сохраняется.
 - Текущее количество энергии, заряд аккумуляторов и загрязнение солнечных панелей не сохраняются.
-- Роль робота «Инженер», задача `RepairEquipment` и параметр событий `EquipmentDamageChance` подготовлены, но эффект ремонта/повреждений ещё не реализован.
+- Инженер выполняет перестройку грядок и ремонт; реализована первая технология, но полноценные ветви и зависимости дерева ещё не добавлены.
 - `CameraController.cs` является пустой заготовкой; рабочая логика находится в `IsometricCameraController.cs`.

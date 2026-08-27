@@ -11,5 +11,7 @@ public enum RobotTaskType
     CleanPanel,
     PlantCrop,
     HarvestCrop,
-    RepairEquipment
+    ReconfigurePlot,
+    RepairEquipment,
+    DeliverResource
 }
