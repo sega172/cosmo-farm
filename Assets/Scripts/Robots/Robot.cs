@@ -16,17 +16,54 @@ public class Robot : MonoBehaviour
     [SerializeField] private RobotRole _currentRole = RobotRole.Universal;
     [SerializeField] private float _moveSpeed = 4f;
     [SerializeField] private ProgressBar _progressBar;
+    [SerializeField] private string _robotName = string.Empty;
 
     private RobotState _state = RobotState.Idle;
     private RobotTask _currentTask;
     private float _workTimer;
+    private LineRenderer _lineRenderer;
 
     public RobotRole CurrentRole => _currentRole;
     public RobotState State => _state;
     public RobotTask CurrentTask => _currentTask;
+    public string RobotName
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(_robotName))
+            {
+                if (RobotManager.Instance != null)
+                {
+                    _robotName = RobotManager.Instance.GetRandomRobotName();
+                    gameObject.name = _robotName;
+                }
+                else
+                {
+                    return "Робот";
+                }
+            }
+            return _robotName;
+        }
+    }
 
     private void Start()
     {
+        _lineRenderer = GetComponent<LineRenderer>();
+        if (_lineRenderer == null)
+        {
+            _lineRenderer = gameObject.AddComponent<LineRenderer>();
+        }
+
+        _lineRenderer.startWidth = 0.08f;
+        _lineRenderer.endWidth = 0.08f;
+        _lineRenderer.positionCount = 2;
+        _lineRenderer.useWorldSpace = true;
+        _lineRenderer.enabled = false;
+
+        _lineRenderer.material = new Material(Shader.Find("Sprites/Default"));
+        _lineRenderer.startColor = new Color(0.35f, 0.78f, 0.98f, 0.8f);
+        _lineRenderer.endColor = new Color(0.35f, 0.78f, 0.98f, 0.2f);
+
         if (_progressBar != null)
         {
             _progressBar.SetVisible(false);
@@ -44,6 +81,23 @@ public class Robot : MonoBehaviour
             }
         }
 
+        if (_state == RobotState.MovingToTask && _currentTask != null && _lineRenderer != null)
+        {
+            _lineRenderer.useWorldSpace = true;
+            _lineRenderer.enabled = true;
+            Vector3 startPos = transform.position;
+            startPos.y = 0.15f;
+            Vector3 endPos = _currentTask.TargetPosition;
+            endPos.y = 0.15f;
+
+            _lineRenderer.SetPosition(0, startPos);
+            _lineRenderer.SetPosition(1, endPos);
+        }
+        else if (_lineRenderer != null && _lineRenderer.enabled)
+        {
+            _lineRenderer.enabled = false;
+        }
+
         switch (_state)
         {
             case RobotState.Idle:
@@ -56,6 +110,13 @@ public class Robot : MonoBehaviour
                 WorkStep();
                 break;
         }
+    }
+
+    public void Initialize(RobotRole role, string name)
+    {
+        _currentRole = role;
+        _robotName = name;
+        gameObject.name = name;
     }
 
     public void SetRole(RobotRole newRole)
@@ -201,5 +262,55 @@ public class Robot : MonoBehaviour
                 }
                 break;
         }
+    }
+
+    private void OnMouseEnter()
+    {
+        if (UIInputBlocker.IsPointerOverUI()) return;
+        PlotTooltip.Instance?.Show(GetStatusText());
+    }
+
+    private void OnMouseOver()
+    {
+        if (UIInputBlocker.IsPointerOverUI())
+        {
+            PlotTooltip.Instance?.Hide();
+            return;
+        }
+        PlotTooltip.Instance?.Show(GetStatusText());
+    }
+
+    private void OnMouseExit()
+    {
+        PlotTooltip.Instance?.Hide();
+    }
+
+    private string GetStatusText()
+    {
+        string roleName = GetRoleNameRu();
+        string stateText = _state switch
+        {
+            RobotState.Idle => "<color=#8E8E93>Ожидание</color>",
+            RobotState.MovingToTask => "<color=#5AC8FA>В пути к задаче</color>",
+            RobotState.Working => "<color=#34C759>Выполняет задачу</color>",
+            _ => string.Empty
+        };
+
+        string taskText = string.Empty;
+        if (_currentTask != null)
+        {
+            string typeText = _currentTask.TaskType switch
+            {
+                RobotTaskType.CleanPanel => "Очистка солнечной панели",
+                RobotTaskType.PlantCrop => "Посадка семян",
+                RobotTaskType.HarvestCrop => "Сбор урожая",
+                RobotTaskType.ReconfigurePlot => "Перестройка грядки",
+                RobotTaskType.RepairEquipment => "Ремонт оборудования",
+                _ => "Работа"
+            };
+            taskText = $"\nЗадача: <color=#FFCC00>{typeText}</color>";
+        }
+
+        return $"<b>{RobotName}</b>\nРоль: {roleName}\nСтатус: {stateText}{taskText}";
     }
 }

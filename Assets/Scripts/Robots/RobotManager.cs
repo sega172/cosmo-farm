@@ -17,6 +17,7 @@ public class RobotManager : MonoBehaviour
     private List<Robot> _robots = new List<Robot>();
     private float _taskScanTimer;
     private bool _isLoadingSave;
+    private List<string> _loadedNames = new List<string>();
 
     public IReadOnlyList<Robot> Robots => _robots;
 
@@ -86,6 +87,27 @@ public class RobotManager : MonoBehaviour
             }
         }
         ScanAndAssignTasks();
+    }
+
+    public string GetRandomRobotName()
+    {
+        if (_loadedNames.Count == 0)
+        {
+            TextAsset textAsset = Resources.Load<TextAsset>("robot_names");
+            if (textAsset != null)
+            {
+                string[] lines = textAsset.text.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries);
+                _loadedNames.AddRange(lines);
+            }
+        }
+
+        if (_loadedNames.Count > 0)
+        {
+            int randIndex = UnityEngine.Random.Range(0, _loadedNames.Count);
+            return _loadedNames[randIndex];
+        }
+
+        return "Робот";
     }
 
     public bool BuyNewRobot(RobotRole defaultRole = RobotRole.Universal)
@@ -297,8 +319,9 @@ public class RobotManager : MonoBehaviour
         for (int i = _robots.Count; i < savedCount; i++)
         {
             RobotRole role = (RobotRole)PlayerPrefs.GetInt($"Robots_Role_{i}", (int)RobotRole.Universal);
+            string robotName = PlayerPrefs.GetString($"Robots_Name_{i}", string.Empty);
             Vector3 spawnPosition = GetSpawnPosition(i);
-            CreateRobot(role, spawnPosition);
+            CreateRobot(role, spawnPosition, robotName);
         }
 
         _isLoadingSave = false;
@@ -313,18 +336,25 @@ public class RobotManager : MonoBehaviour
         PlayerPrefs.SetInt("Robots_Count", _robots.Count);
         for (int i = 0; i < _robots.Count; i++)
         {
-            RobotRole role = _robots[i] != null ? _robots[i].CurrentRole : RobotRole.Universal;
+            Robot robot = _robots[i];
+            RobotRole role = robot != null ? robot.CurrentRole : RobotRole.Universal;
+            string name = robot != null ? robot.RobotName : string.Empty;
+
             PlayerPrefs.SetInt($"Robots_Role_{i}", (int)role);
+            PlayerPrefs.SetString($"Robots_Name_{i}", name);
         }
         PlayerPrefs.Save();
     }
 
-    private Robot CreateRobot(RobotRole role, Vector3 position)
+    private Robot CreateRobot(RobotRole role, Vector3 position, string robotName = "")
     {
         GameObject robotObject = Instantiate(_robotPrefab, position, Quaternion.identity);
-        robotObject.name = $"Robot {_robots.Count + 1}";
         Robot robot = robotObject.GetComponent<Robot>();
-        robot.SetRole(role);
+        if (string.IsNullOrEmpty(robotName))
+        {
+            robotName = GetRandomRobotName();
+        }
+        robot.Initialize(role, robotName);
         RegisterRobot(robot);
         return robot;
     }
