@@ -17,6 +17,7 @@ public class Robot : MonoBehaviour
     [SerializeField] private float _moveSpeed = 4f;
     [SerializeField] private ProgressBar _progressBar;
     [SerializeField] private string _robotName = string.Empty;
+    [SerializeField] private float _lineHeightOffset = 1.35f;
 
     private RobotState _state = RobotState.Idle;
     private RobotTask _currentTask;
@@ -85,10 +86,10 @@ public class Robot : MonoBehaviour
         {
             _lineRenderer.useWorldSpace = true;
             _lineRenderer.enabled = true;
-            Vector3 startPos = transform.position;
-            startPos.y = 0.15f;
-            Vector3 endPos = _currentTask.TargetPosition;
-            endPos.y = 0.15f;
+
+            Transform headTransform = transform.Find("Head");
+            Vector3 startPos = headTransform != null ? headTransform.position : transform.position + Vector3.up * _lineHeightOffset;
+            Vector3 endPos = _currentTask.TargetPosition + Vector3.up * _lineHeightOffset;
 
             _lineRenderer.SetPosition(0, startPos);
             _lineRenderer.SetPosition(1, endPos);
