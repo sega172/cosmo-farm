@@ -13,5 +13,7 @@ public enum RobotTaskType
     HarvestCrop,
     ReconfigurePlot,
     RepairEquipment,
-    DeliverResource
+    DeliverResource,
+    ChargeBattery,
+    RescueRobot
 }

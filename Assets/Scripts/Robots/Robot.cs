@@ -5,7 +5,9 @@ public enum RobotState
 {
     Idle,
     MovingToTask,
-    Working
+    Working,
+    Charging,
+    Discharged
 }
 
 public class Robot : MonoBehaviour
@@ -18,6 +20,11 @@ public class Robot : MonoBehaviour
     [SerializeField] private ProgressBar _progressBar;
     [SerializeField] private string _robotName = string.Empty;
     [SerializeField] private float _lineHeightOffset = 1.35f;
+    [SerializeField] private float _maxBattery = 100f;
+    [SerializeField] private float _currentBattery = 100f;
+    [SerializeField] private float _moveBatteryDrainPerSec = 1.5f;
+    [SerializeField] private float _workBatteryDrainPerSec = 2.5f;
+    [SerializeField] private float _lowBatteryThresholdPercent = 0.30f;
 
     private RobotState _state = RobotState.Idle;
     private RobotTask _currentTask;
@@ -27,6 +34,12 @@ public class Robot : MonoBehaviour
     public RobotRole CurrentRole => _currentRole;
     public RobotState State => _state;
     public RobotTask CurrentTask => _currentTask;
+    public float MaxBattery => _maxBattery;
+    public float CurrentBattery => _currentBattery;
+    public float BatteryPercent => _maxBattery > 0f ? Mathf.Clamp01(_currentBattery / _maxBattery) : 0f;
+    public bool IsLowBattery => BatteryPercent < _lowBatteryThresholdPercent;
+    public bool IsDischarged => _state == RobotState.Discharged;
+
     public string RobotName
     {
         get
@@ -73,6 +86,19 @@ public class Robot : MonoBehaviour
 
     private void Update()
     {
+        if (_state == RobotState.Discharged)
+        {
+            if (_lineRenderer != null && _lineRenderer.enabled) _lineRenderer.enabled = false;
+            if (_progressBar != null) _progressBar.SetVisible(false);
+            return;
+        }
+
+        if (_state == RobotState.Charging)
+        {
+            if (_lineRenderer != null && _lineRenderer.enabled) _lineRenderer.enabled = false;
+            return;
+        }
+
         if (_state == RobotState.MovingToTask || _state == RobotState.Working)
         {
             if (_currentTask == null || !_currentTask.IsTaskValid())
@@ -102,7 +128,6 @@ public class Robot : MonoBehaviour
         switch (_state)
         {
             case RobotState.Idle:
-                // Ожидание новой задачи
                 break;
             case RobotState.MovingToTask:
                 MoveToTaskStep();
@@ -125,7 +150,6 @@ public class Robot : MonoBehaviour
         if (_currentRole == newRole) return;
         _currentRole = newRole;
 
-        // Если сменилась роль, отменяем текущую задачу
         CancelTask();
         OnRoleChanged?.Invoke(this);
     }
@@ -141,32 +165,77 @@ public class Robot : MonoBehaviour
 
     public void CancelTask()
     {
-        if (_currentTask != null
-            && _currentTask.TaskType == RobotTaskType.RepairEquipment
-            && _currentTask.TargetComponent is BuildingCondition condition)
+        if (_currentTask != null)
         {
-            condition.CancelRepair();
+            if (_currentTask.TaskType == RobotTaskType.RepairEquipment && _currentTask.TargetComponent is BuildingCondition condition)
+            {
+                condition.CancelRepair();
+            }
+            else if (_currentTask.TaskType == RobotTaskType.ChargeBattery && _currentTask.TargetComponent is RobotChargingStation station)
+            {
+                station.ReleaseSlot(this);
+            }
         }
 
         _currentTask = null;
-        _state = RobotState.Idle;
+        if (_state != RobotState.Discharged && _state != RobotState.Charging)
+        {
+            _state = RobotState.Idle;
+        }
         _workTimer = 0f;
         if (_progressBar != null)
         {
             _progressBar.SetVisible(false);
         }
+        if (_lineRenderer != null)
+        {
+            _lineRenderer.enabled = false;
+        }
     }
 
-    public string GetRoleNameRu()
+    public void AddBattery(float amount)
     {
-        return _currentRole switch
+        _currentBattery = Mathf.Clamp(_currentBattery + amount, 0f, _maxBattery);
+    }
+
+    public void SetBattery(float value)
+    {
+        _currentBattery = Mathf.Clamp(value, 0f, _maxBattery);
+    }
+
+    public void ReviveFromDischarge(float initialBattery)
+    {
+        _currentBattery = Mathf.Clamp(initialBattery, 1f, _maxBattery);
+        _state = RobotState.Idle;
+        _currentTask = null;
+        _workTimer = 0f;
+        if (_progressBar != null) _progressBar.SetVisible(false);
+        if (_lineRenderer != null) _lineRenderer.enabled = false;
+        RobotManager.Instance?.NotifyTaskTargetsChanged();
+    }
+
+    public void Discharge()
+    {
+        _currentBattery = 0f;
+        if (_currentTask != null && _currentTask.TargetComponent is RobotChargingStation station)
         {
-            RobotRole.Cleaner => "Очиститель",
-            RobotRole.Farmer => "Фермер",
-            RobotRole.Engineer => "Инженер",
-            RobotRole.Universal => "Универсал",
-            _ => "Робот"
-        };
+            station.ReleaseSlot(this);
+        }
+        CancelTask();
+        _state = RobotState.Discharged;
+        if (_lineRenderer != null) _lineRenderer.enabled = false;
+        if (_progressBar != null) _progressBar.SetVisible(false);
+        RobotManager.Instance?.NotifyTaskTargetsChanged();
+    }
+
+    public void CompleteCharging()
+    {
+        _currentBattery = _maxBattery;
+        _state = RobotState.Idle;
+        _currentTask = null;
+        if (_lineRenderer != null) _lineRenderer.enabled = false;
+        if (_progressBar != null) _progressBar.SetVisible(false);
+        RobotManager.Instance?.NotifyTaskTargetsChanged();
     }
 
     private void MoveToTaskStep()
@@ -177,24 +246,48 @@ public class Robot : MonoBehaviour
             return;
         }
 
+        _currentBattery -= _moveBatteryDrainPerSec * Time.deltaTime;
+        if (_currentBattery <= 0f)
+        {
+            Discharge();
+            return;
+        }
+
+        if (IsLowBattery && _currentTask.TaskType != RobotTaskType.ChargeBattery && _currentTask.TaskType != RobotTaskType.RescueRobot)
+        {
+            CancelTask();
+            RobotManager.Instance?.NotifyTaskTargetsChanged();
+            return;
+        }
+
         Vector3 targetPos = _currentTask.TargetPosition;
         transform.position = Vector3.MoveTowards(transform.position, targetPos, _moveSpeed * Time.deltaTime);
 
-        // Поворачиваем робота в сторону движения
-        Vector3 dir = (targetPos - transform.position).normalized;
-        if (dir.sqrMagnitude > 0.001f)
+        Vector3 direction = (targetPos - transform.position);
+        direction.y = 0f;
+        if (direction.sqrMagnitude > 0.001f)
         {
-            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), 10f * Time.deltaTime);
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), Time.deltaTime * 10f);
         }
 
-        if (Vector3.Distance(transform.position, targetPos) < 0.3f)
+        float arrivalDistance = _currentTask.TaskType == RobotTaskType.RescueRobot ? 0.8f : 0.3f;
+
+        if (Vector3.Distance(transform.position, targetPos) <= arrivalDistance)
         {
-            _state = RobotState.Working;
-            _workTimer = 0f;
-            if (_progressBar != null)
+            if (_currentTask.TaskType == RobotTaskType.ChargeBattery)
             {
-                _progressBar.SetProgress(0f);
-                _progressBar.SetVisible(true);
+                _state = RobotState.Charging;
+                if (_lineRenderer != null) _lineRenderer.enabled = false;
+            }
+            else
+            {
+                _state = RobotState.Working;
+                _workTimer = 0f;
+                if (_progressBar != null)
+                {
+                    _progressBar.SetProgress(0f);
+                    _progressBar.SetVisible(true);
+                }
             }
         }
     }
@@ -207,11 +300,22 @@ public class Robot : MonoBehaviour
             return;
         }
 
+        _currentBattery -= _workBatteryDrainPerSec * Time.deltaTime;
+        if (_currentBattery <= 0f)
+        {
+            Discharge();
+            return;
+        }
+
+        if (IsLowBattery && _currentTask.TaskType != RobotTaskType.ChargeBattery && _currentTask.TaskType != RobotTaskType.RescueRobot)
+        {
+            CancelTask();
+            RobotManager.Instance?.NotifyTaskTargetsChanged();
+            return;
+        }
+
         _workTimer += Time.deltaTime;
-        float technologyMultiplier = TechnologyManager.Instance != null
-            ? Mathf.Max(0.1f, TechnologyManager.Instance.GetModifier(TechnologyModifierType.RobotWorkSpeed))
-            : 1f;
-        float duration = Mathf.Max(0.5f, _currentTask.WorkDuration / technologyMultiplier);
+        float duration = Mathf.Max(0.1f, _currentTask.WorkDuration);
 
         if (_progressBar != null)
         {
@@ -262,6 +366,15 @@ public class Robot : MonoBehaviour
                     condition.CompleteRepair();
                 }
                 break;
+            case RobotTaskType.RescueRobot:
+                if (task.TargetComponent is Robot targetRobot && targetRobot.State == RobotState.Discharged)
+                {
+                    float total = _currentBattery + targetRobot.CurrentBattery;
+                    float half = total * 0.5f;
+                    _currentBattery = half;
+                    targetRobot.ReviveFromDischarge(half);
+                }
+                break;
         }
     }
 
@@ -286,6 +399,18 @@ public class Robot : MonoBehaviour
         PlotTooltip.Instance?.Hide();
     }
 
+    private string GetRoleNameRu()
+    {
+        return _currentRole switch
+        {
+            RobotRole.Cleaner => "Очиститель",
+            RobotRole.Farmer => "Фермер",
+            RobotRole.Engineer => "Инженер",
+            RobotRole.Universal => "Универсал",
+            _ => "Робот"
+        };
+    }
+
     private string GetStatusText()
     {
         string roleName = GetRoleNameRu();
@@ -294,8 +419,13 @@ public class Robot : MonoBehaviour
             RobotState.Idle => "<color=#8E8E93>Ожидание</color>",
             RobotState.MovingToTask => "<color=#5AC8FA>В пути к задаче</color>",
             RobotState.Working => "<color=#34C759>Выполняет задачу</color>",
+            RobotState.Charging => "<color=#5AC8FA>Заряжается на станции</color>",
+            RobotState.Discharged => "<color=#FF3B30>РАЗРЯЖЕН (ТРЕБУЕТСЯ ИНЖЕНЕР)</color>",
             _ => string.Empty
         };
+
+        string battColor = BatteryPercent > 0.5f ? "#34C759" : BatteryPercent > 0.2f ? "#FFCC00" : "#FF3B30";
+        string battText = $"Батарея: <color={battColor}>{Mathf.RoundToInt(_currentBattery)}/{Mathf.RoundToInt(_maxBattery)} ({Mathf.RoundToInt(BatteryPercent * 100)}%)</color>";
 
         string taskText = string.Empty;
         if (_currentTask != null)
@@ -307,11 +437,13 @@ public class Robot : MonoBehaviour
                 RobotTaskType.HarvestCrop => "Сбор урожая",
                 RobotTaskType.ReconfigurePlot => "Перестройка грядки",
                 RobotTaskType.RepairEquipment => "Ремонт оборудования",
+                RobotTaskType.ChargeBattery => "Зарядка аккумулятора",
+                RobotTaskType.RescueRobot => "Спасение разряженного робота",
                 _ => "Работа"
             };
             taskText = $"\nЗадача: <color=#FFCC00>{typeText}</color>";
         }
 
-        return $"<b>{RobotName}</b>\nРоль: {roleName}\nСтатус: {stateText}{taskText}";
+        return $"<b>{RobotName}</b>\nРоль: {roleName}\n{battText}\nСтатус: {stateText}{taskText}";
     }
 }

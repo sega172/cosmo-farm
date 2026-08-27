@@ -154,7 +154,7 @@ public class RobotManager : MonoBehaviour
         for (int i = 0; i < _robots.Count; i++)
         {
             Robot robot = _robots[i];
-            if (robot == null || robot.State != RobotState.Idle) continue;
+            if (robot == null || robot.State != RobotState.Idle || robot.IsDischarged) continue;
 
             RobotTask task = FindTaskForRobot(robot);
             if (task != null)
@@ -166,8 +166,29 @@ public class RobotManager : MonoBehaviour
 
     private RobotTask FindTaskForRobot(Robot robot)
     {
-        if (robot == null) return null;
+        if (robot == null || robot.IsDischarged) return null;
         RobotRole role = robot.CurrentRole;
+
+        if (robot.IsLowBattery)
+        {
+            RobotChargingStation station = FindBestChargingStation(robot, out int slotIndex, out Vector3 slotPos);
+            if (station != null)
+            {
+                return new RobotTask(RobotTaskType.ChargeBattery, station, slotPos, 0f);
+            }
+        }
+
+        if (role == RobotRole.Engineer || role == RobotRole.Universal)
+        {
+            if (robot.CurrentBattery > 15f)
+            {
+                Robot dischargedRobot = FindDischargedRobot();
+                if (dischargedRobot != null)
+                {
+                    return new RobotTask(RobotTaskType.RescueRobot, dischargedRobot, dischargedRobot.transform.position, 0.5f);
+                }
+            }
+        }
 
         if (role == RobotRole.Engineer)
         {
@@ -188,7 +209,6 @@ public class RobotManager : MonoBehaviour
             }
         }
 
-        // 1. Задача очистки панелей (Cleaner или Universal)
         if (role == RobotRole.Cleaner || role == RobotRole.Universal)
         {
             SolarPanel[] panels = FindObjectsOfType<SolarPanel>();
@@ -210,7 +230,6 @@ public class RobotManager : MonoBehaviour
             }
         }
 
-        // 2. Задача сбора и посадки урожая (Farmer или Universal)
         if (role == RobotRole.Farmer || role == RobotRole.Universal)
         {
             Plot[] plots = FindObjectsOfType<Plot>();
@@ -227,6 +246,52 @@ public class RobotManager : MonoBehaviour
             }
         }
 
+        return null;
+    }
+
+    private RobotChargingStation FindBestChargingStation(Robot robot, out int reservedSlotIndex, out Vector3 reservedSlotPos)
+    {
+        reservedSlotIndex = -1;
+        reservedSlotPos = Vector3.zero;
+
+        RobotChargingStation[] stations = FindObjectsOfType<RobotChargingStation>();
+        RobotChargingStation bestStation = null;
+        float minDistance = float.MaxValue;
+
+        for (int i = 0; i < stations.Length; i++)
+        {
+            RobotChargingStation station = stations[i];
+            if (station == null || !station.HasPower || !station.HasFreeSlot()) continue;
+
+            float dist = Vector3.Distance(robot.transform.position, station.transform.position);
+            if (dist < minDistance)
+            {
+                minDistance = dist;
+                bestStation = station;
+            }
+        }
+
+        if (bestStation != null)
+        {
+            if (bestStation.TryReserveSlot(robot, out reservedSlotIndex, out reservedSlotPos))
+            {
+                return bestStation;
+            }
+        }
+
+        return null;
+    }
+
+    private Robot FindDischargedRobot()
+    {
+        for (int i = 0; i < _robots.Count; i++)
+        {
+            Robot r = _robots[i];
+            if (r != null && r.IsDischarged && !IsComponentAlreadyTargeted(r))
+            {
+                return r;
+            }
+        }
         return null;
     }
 
@@ -320,8 +385,9 @@ public class RobotManager : MonoBehaviour
         {
             RobotRole role = (RobotRole)PlayerPrefs.GetInt($"Robots_Role_{i}", (int)RobotRole.Universal);
             string robotName = PlayerPrefs.GetString($"Robots_Name_{i}", string.Empty);
+            float battery = PlayerPrefs.GetFloat($"Robots_Battery_{i}", 100f);
             Vector3 spawnPosition = GetSpawnPosition(i);
-            CreateRobot(role, spawnPosition, robotName);
+            CreateRobot(role, spawnPosition, robotName, battery);
         }
 
         _isLoadingSave = false;
@@ -339,14 +405,16 @@ public class RobotManager : MonoBehaviour
             Robot robot = _robots[i];
             RobotRole role = robot != null ? robot.CurrentRole : RobotRole.Universal;
             string name = robot != null ? robot.RobotName : string.Empty;
+            float battery = robot != null ? robot.CurrentBattery : 100f;
 
             PlayerPrefs.SetInt($"Robots_Role_{i}", (int)role);
             PlayerPrefs.SetString($"Robots_Name_{i}", name);
+            PlayerPrefs.SetFloat($"Robots_Battery_{i}", battery);
         }
         PlayerPrefs.Save();
     }
 
-    private Robot CreateRobot(RobotRole role, Vector3 position, string robotName = "")
+    private Robot CreateRobot(RobotRole role, Vector3 position, string robotName = "", float battery = 100f)
     {
         GameObject robotObject = Instantiate(_robotPrefab, position, Quaternion.identity);
         Robot robot = robotObject.GetComponent<Robot>();
@@ -355,6 +423,7 @@ public class RobotManager : MonoBehaviour
             robotName = GetRandomRobotName();
         }
         robot.Initialize(role, robotName);
+        robot.SetBattery(battery);
         RegisterRobot(robot);
         return robot;
     }
