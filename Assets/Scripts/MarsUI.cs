@@ -60,6 +60,8 @@ public class MarsUI : MonoBehaviour
 
     public void Open()
     {
+        TradeUI.Instance?.Close();
+        RobotManagementUI.Instance?.Close();
         if (_panelRoot != null) _panelRoot.SetActive(true);
         RefreshUI();
     }
@@ -82,7 +84,7 @@ public class MarsUI : MonoBehaviour
 
         if (_foodSupplyText != null)
         {
-            _foodSupplyText.text = $"Обеспечение продовольствием: <b>{Mathf.RoundToInt(manager.FoodSupply)}%</b>";
+            _foodSupplyText.text = $"Еда: <b>{Mathf.RoundToInt(manager.FoodSupply)}%</b> · Редис: <b>{Mathf.RoundToInt(manager.BasicFoodSupply)}%</b>";
         }
 
         if (_foodSupplyFill != null)
@@ -98,7 +100,7 @@ public class MarsUI : MonoBehaviour
 
         if (_developmentProgressText != null)
         {
-            _developmentProgressText.text = $"Очки развития: {manager.DevelopmentPoints:F0} ед.";
+            _developmentProgressText.text = $"Развитие: {manager.DevelopmentPoints:F0} / {manager.DevelopmentCap:F0}\n{manager.GetDevelopmentRequirementText()}";
         }
 
         if (_developmentProgressFill != null)

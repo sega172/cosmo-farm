@@ -47,11 +47,18 @@ public class Battery : MonoBehaviour, IEnergyStorage
 
     private void OnMouseEnter()
     {
+        if (UIInputBlocker.IsPointerOverUI()) return;
         PlotTooltip.Instance?.Show(GetStatusText());
     }
 
     private void OnMouseOver()
     {
+        if (UIInputBlocker.IsPointerOverUI())
+        {
+            PlotTooltip.Instance?.Hide();
+            return;
+        }
+
         PlotTooltip.Instance?.Show(GetStatusText());
     }
 

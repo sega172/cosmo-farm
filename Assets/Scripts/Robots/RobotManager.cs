@@ -1,0 +1,294 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+public class RobotManager : MonoBehaviour
+{
+    public event Action OnRobotsUpdated;
+
+    public static RobotManager Instance { get; private set; }
+
+    [SerializeField] private GameObject _robotPrefab;
+    [SerializeField] private Transform _spawnPoint;
+    [SerializeField] private int _baseRobotCost = 100;
+    [SerializeField] private float _taskScanInterval = 0.5f;
+    [SerializeField] private float _panelCleaningThreshold = 0.25f;
+
+    private List<Robot> _robots = new List<Robot>();
+    private float _taskScanTimer;
+    private bool _isLoadingSave;
+
+    public IReadOnlyList<Robot> Robots => _robots;
+
+    private void Awake()
+    {
+        if (Instance == null)
+        {
+            Instance = this;
+        }
+        else
+        {
+            Destroy(gameObject);
+        }
+    }
+
+    private void Start()
+    {
+        _isLoadingSave = true;
+        Robot[] existingRobots = FindObjectsOfType<Robot>();
+        for (int i = 0; i < existingRobots.Length; i++)
+        {
+            RegisterRobot(existingRobots[i]);
+        }
+        _isLoadingSave = false;
+
+        LoadRobots();
+    }
+
+    private void Update()
+    {
+        _taskScanTimer -= Time.deltaTime;
+        if (_taskScanTimer > 0f) return;
+
+        _taskScanTimer = Mathf.Max(0.1f, _taskScanInterval);
+        ScanAndAssignTasks();
+    }
+
+    private void OnDestroy()
+    {
+        for (int i = 0; i < _robots.Count; i++)
+        {
+            UnsubscribeFromRobot(_robots[i]);
+        }
+
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+    }
+
+    public int GetNextRobotCost()
+    {
+        return _baseRobotCost + _robots.Count * 75;
+    }
+
+    public bool BuyNewRobot(RobotRole defaultRole = RobotRole.Universal)
+    {
+        if (_robotPrefab == null || !_robotPrefab.TryGetComponent<Robot>(out _)) return false;
+        if (InventoryManager.Instance == null) return false;
+
+        int cost = GetNextRobotCost();
+        if (!InventoryManager.Instance.RemoveMoney(cost)) return false;
+
+        Vector3 position = _spawnPoint != null ? _spawnPoint.position : transform.position;
+        CreateRobot(defaultRole, position);
+        SaveRobots();
+        return true;
+    }
+
+    public void RegisterRobot(Robot robot)
+    {
+        if (robot != null && !_robots.Contains(robot))
+        {
+            _robots.Add(robot);
+            robot.OnRoleChanged += HandleRobotChanged;
+            robot.OnTaskCompleted += HandleRobotChanged;
+            if (!_isLoadingSave) SaveRobots();
+            OnRobotsUpdated?.Invoke();
+        }
+    }
+
+    public void UnregisterRobot(Robot robot)
+    {
+        if (robot != null && _robots.Contains(robot))
+        {
+            UnsubscribeFromRobot(robot);
+            _robots.Remove(robot);
+            SaveRobots();
+            OnRobotsUpdated?.Invoke();
+        }
+    }
+
+    private void ScanAndAssignTasks()
+    {
+        for (int i = 0; i < _robots.Count; i++)
+        {
+            Robot robot = _robots[i];
+            if (robot == null || robot.State != RobotState.Idle) continue;
+
+            RobotTask task = FindTaskForRobot(robot);
+            if (task != null)
+            {
+                robot.AssignTask(task);
+            }
+        }
+    }
+
+    private RobotTask FindTaskForRobot(Robot robot)
+    {
+        if (robot == null) return null;
+        RobotRole role = robot.CurrentRole;
+
+        // 1. Задача очистки панелей (Cleaner или Universal)
+        if (role == RobotRole.Cleaner || role == RobotRole.Universal)
+        {
+            SolarPanel[] panels = FindObjectsOfType<SolarPanel>();
+            SolarPanel dirtyPanel = null;
+            float maxDust = Mathf.Clamp01(_panelCleaningThreshold);
+
+            for (int i = 0; i < panels.Length; i++)
+            {
+                if (panels[i] != null && panels[i].DustLevel > maxDust && !IsComponentAlreadyTargeted(panels[i]))
+                {
+                    maxDust = panels[i].DustLevel;
+                    dirtyPanel = panels[i];
+                }
+            }
+
+            if (dirtyPanel != null)
+            {
+                return new RobotTask(RobotTaskType.CleanPanel, dirtyPanel, dirtyPanel.transform.position, 2.5f);
+            }
+        }
+
+        // 2. Задача сбора и посадки урожая (Farmer или Universal)
+        if (role == RobotRole.Farmer || role == RobotRole.Universal)
+        {
+            Plot[] plots = FindObjectsOfType<Plot>();
+            Plot readyPlot = FindBestReadyPlot(plots);
+            if (readyPlot != null)
+            {
+                return new RobotTask(RobotTaskType.HarvestCrop, readyPlot, readyPlot.transform.position, 1.5f);
+            }
+
+            Plot plantablePlot = FindBestPlantablePlot(plots);
+            if (plantablePlot != null)
+            {
+                return new RobotTask(RobotTaskType.PlantCrop, plantablePlot, plantablePlot.transform.position, 1.5f);
+            }
+        }
+
+        return null;
+    }
+
+    private Plot FindBestReadyPlot(Plot[] plots)
+    {
+        Plot bestPlot = null;
+        float bestScore = float.MinValue;
+
+        for (int i = 0; i < plots.Length; i++)
+        {
+            Plot plot = plots[i];
+            if (plot == null || plot.State != Plot.PlotState.Ready || IsComponentAlreadyTargeted(plot)) continue;
+
+            float score = plot.GrowthDuration;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestPlot = plot;
+            }
+        }
+
+        return bestPlot;
+    }
+
+    private Plot FindBestPlantablePlot(Plot[] plots)
+    {
+        Plot bestPlot = null;
+        float bestScore = float.MinValue;
+        bool needsBasicFood = MarsColonyManager.Instance != null && MarsColonyManager.Instance.BasicFoodSupply < 30f;
+
+        for (int i = 0; i < plots.Length; i++)
+        {
+            Plot plot = plots[i];
+            if (plot == null || !plot.CanPlant || IsComponentAlreadyTargeted(plot)) continue;
+
+            float basicFoodPriority = needsBasicFood && plot.CropId == "redis" ? 10000f : 0f;
+            float score = basicFoodPriority + plot.GrowthDuration;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestPlot = plot;
+            }
+        }
+
+        return bestPlot;
+    }
+
+    private bool IsComponentAlreadyTargeted(Component component)
+    {
+        if (component == null) return false;
+        for (int i = 0; i < _robots.Count; i++)
+        {
+            if (_robots[i] != null && _robots[i].CurrentTask != null && _robots[i].CurrentTask.TargetComponent == component)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void HandleRobotChanged(Robot robot)
+    {
+        SaveRobots();
+        OnRobotsUpdated?.Invoke();
+    }
+
+    private void LoadRobots()
+    {
+        if (_robotPrefab == null || !_robotPrefab.TryGetComponent<Robot>(out _)) return;
+
+        int savedCount = Mathf.Max(0, PlayerPrefs.GetInt("Robots_Count", 0));
+        _isLoadingSave = true;
+
+        for (int i = _robots.Count; i < savedCount; i++)
+        {
+            RobotRole role = (RobotRole)PlayerPrefs.GetInt($"Robots_Role_{i}", (int)RobotRole.Universal);
+            Vector3 spawnPosition = GetSpawnPosition(i);
+            CreateRobot(role, spawnPosition);
+        }
+
+        _isLoadingSave = false;
+        SaveRobots();
+        OnRobotsUpdated?.Invoke();
+    }
+
+    private void SaveRobots()
+    {
+        if (_isLoadingSave) return;
+
+        PlayerPrefs.SetInt("Robots_Count", _robots.Count);
+        for (int i = 0; i < _robots.Count; i++)
+        {
+            RobotRole role = _robots[i] != null ? _robots[i].CurrentRole : RobotRole.Universal;
+            PlayerPrefs.SetInt($"Robots_Role_{i}", (int)role);
+        }
+        PlayerPrefs.Save();
+    }
+
+    private Robot CreateRobot(RobotRole role, Vector3 position)
+    {
+        GameObject robotObject = Instantiate(_robotPrefab, position, Quaternion.identity);
+        robotObject.name = $"Robot {_robots.Count + 1}";
+        Robot robot = robotObject.GetComponent<Robot>();
+        robot.SetRole(role);
+        RegisterRobot(robot);
+        return robot;
+    }
+
+    private Vector3 GetSpawnPosition(int robotIndex)
+    {
+        Vector3 origin = _spawnPoint != null ? _spawnPoint.position : transform.position;
+        int column = robotIndex % 3;
+        int row = robotIndex / 3;
+        return origin + new Vector3(column * 1.5f, 0f, row * 1.5f);
+    }
+
+    private void UnsubscribeFromRobot(Robot robot)
+    {
+        if (robot == null) return;
+
+        robot.OnRoleChanged -= HandleRobotChanged;
+        robot.OnTaskCompleted -= HandleRobotChanged;
+    }
+}

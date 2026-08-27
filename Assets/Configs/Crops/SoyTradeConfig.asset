@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c93610aafd260044b25dea61005aa76, type: 3}
+  m_Name: SoyTradeConfig
+  m_EditorClassIdentifier: Assembly-CSharp::TradeProductConfig
+  _productId: soy
+  _displayName: "\u0421\u043E\u044F"
+  _baseSellPrice: 240
+  _seedBuyPrice: 90
+  _minDemand: 1
+  _maxDemand: 4
+  _foodValue: 35
+  _developmentValue: 110
+  _developmentCap: 1500

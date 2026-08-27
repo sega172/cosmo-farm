@@ -10,6 +10,7 @@ public class PlotConfig : ScriptableObject
     [SerializeField] private string _cropDisplayName = "Редис";
     [SerializeField] private int _minSeeds = 1;
     [SerializeField] private int _maxSeeds = 3;
+    [SerializeField] private int _harvestAmount = 1;
     [SerializeField] private AnimationCurve _dropProbabilityCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
 
     public float GrowthDuration => _growthDuration;
@@ -19,5 +20,6 @@ public class PlotConfig : ScriptableObject
     public string CropDisplayName => _cropDisplayName;
     public int MinSeeds => _minSeeds;
     public int MaxSeeds => _maxSeeds;
+    public int HarvestAmount => _harvestAmount;
     public AnimationCurve DropProbabilityCurve => _dropProbabilityCurve;
 }

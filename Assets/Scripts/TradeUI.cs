@@ -13,6 +13,7 @@ public class TradeUI : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _sellTotalPriceText;
     [SerializeField] private TextMeshProUGUI _seedCountText;
     [SerializeField] private TextMeshProUGUI _seedTotalPriceText;
+    [SerializeField] private TextMeshProUGUI _seedTitleText;
     [SerializeField] private TextMeshProUGUI _summaryProfitText;
     [SerializeField] private Button _launchButton;
     [SerializeField] private Button _closeButton;
@@ -22,6 +23,7 @@ public class TradeUI : MonoBehaviour
     [SerializeField] private Button _sellMaxBtn;
     [SerializeField] private Button _seedMinusBtn;
     [SerializeField] private Button _seedPlusBtn;
+    [SerializeField] private Button _nextProductButton;
 
     private string _productId = "redis";
     private int _cropsToSell = 0;
@@ -67,6 +69,8 @@ public class TradeUI : MonoBehaviour
 
     public void Open()
     {
+        MarsUI.Instance?.Close();
+        RobotManagementUI.Instance?.Close();
         _cropsToSell = 0;
         _seedsToBuy = 0;
         if (_panelRoot != null) _panelRoot.SetActive(true);
@@ -126,6 +130,25 @@ public class TradeUI : MonoBehaviour
         }
     }
 
+    public void SelectNextProduct()
+    {
+        var configs = TradeManager.Instance?.GetAllConfigs();
+        if (configs == null || configs.Count == 0) return;
+
+        int currentIndex = configs.FindIndex(config => config != null && config.ProductId == _productId);
+        for (int offset = 1; offset <= configs.Count; offset++)
+        {
+            int nextIndex = (Mathf.Max(0, currentIndex) + offset) % configs.Count;
+            if (configs[nextIndex] == null) continue;
+
+            _productId = configs[nextIndex].ProductId;
+            _cropsToSell = 0;
+            _seedsToBuy = 0;
+            RefreshUI();
+            return;
+        }
+    }
+
     private void SetupButtonListeners()
     {
         if (_closeButton != null) _closeButton.onClick.AddListener(Close);
@@ -137,6 +160,7 @@ public class TradeUI : MonoBehaviour
 
         if (_seedMinusBtn != null) _seedMinusBtn.onClick.AddListener(() => ChangeBuySeedsCount(-1));
         if (_seedPlusBtn != null) _seedPlusBtn.onClick.AddListener(() => ChangeBuySeedsCount(1));
+        if (_nextProductButton != null) _nextProductButton.onClick.AddListener(SelectNextProduct);
     }
 
     private void RefreshUI()
@@ -183,6 +207,11 @@ public class TradeUI : MonoBehaviour
         if (_seedCountText != null)
         {
             _seedCountText.text = $"{_seedsToBuy} шт.";
+        }
+
+        if (_seedTitleText != null)
+        {
+            _seedTitleText.text = $"Семена: {config.DisplayName} · {config.SeedBuyPrice} мон./шт. · доставка шаттлом";
         }
 
         if (_seedTotalPriceText != null)

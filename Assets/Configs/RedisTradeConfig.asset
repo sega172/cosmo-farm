@@ -18,3 +18,6 @@ MonoBehaviour:
   _seedBuyPrice: 10
   _minDemand: 3
   _maxDemand: 8
+  _foodValue: 15
+  _developmentValue: 20
+  _developmentCap: 100

@@ -77,6 +77,10 @@ public class TradeManager : MonoBehaviour
         if (config == null) return;
 
         float mult = MarsColonyManager.Instance != null ? MarsColonyManager.Instance.GetDemandMultiplier() : 1f;
+        if (EventManager.Instance != null)
+        {
+            mult *= EventManager.Instance.GetTotalDemandMultiplier();
+        }
         int minD = Mathf.Max(1, Mathf.RoundToInt(config.MinDemand * mult));
         int maxD = Mathf.Max(minD, Mathf.RoundToInt(config.MaxDemand * mult));
         int newDemand = UnityEngine.Random.Range(minD, maxD + 1);
@@ -145,7 +149,7 @@ public class TradeManager : MonoBehaviour
 
         if (order.DeliveredCrops > 0)
         {
-            MarsColonyManager.Instance?.OnCropsDelivered(order.DeliveredCrops);
+            MarsColonyManager.Instance?.OnCropsDelivered(order.ProductId, order.DeliveredCrops);
         }
 
         // Если спрос Марса был полностью удовлетворен, генерируем новый

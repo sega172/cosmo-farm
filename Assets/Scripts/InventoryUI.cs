@@ -1,10 +1,20 @@
+using System.Collections.Generic;
+using System.Text;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class InventoryUI : MonoBehaviour
 {
-    [SerializeField] private TextMeshProUGUI _inventoryText;
-    [SerializeField] private string _cropId = "redis";
+    [SerializeField] private TextMeshProUGUI _moneyText;
+    [SerializeField] private GameObject _warehousePanel;
+    [SerializeField] private TextMeshProUGUI _warehouseContentText;
+    [SerializeField] private Button _openWarehouseButton;
+    [SerializeField] private Button _closeWarehouseButton;
+    [SerializeField] private Button _seedsTabButton;
+    [SerializeField] private Button _cropsTabButton;
+
+    private bool _showSeeds = true;
 
     private void OnEnable()
     {
@@ -12,6 +22,19 @@ public class InventoryUI : MonoBehaviour
         {
             InventoryManager.Instance.OnInventoryChanged += UpdateUI;
         }
+
+        AddButtonListeners();
+        UpdateUI();
+    }
+
+    private void Start()
+    {
+        if (_warehousePanel != null)
+        {
+            _warehousePanel.SetActive(false);
+        }
+
+        UpdateUI();
     }
 
     private void OnDisable()
@@ -20,25 +43,108 @@ public class InventoryUI : MonoBehaviour
         {
             InventoryManager.Instance.OnInventoryChanged -= UpdateUI;
         }
+
+        RemoveButtonListeners();
     }
 
-    private void Start()
+    public void OpenWarehouse()
     {
-        if (InventoryManager.Instance != null)
-        {
-            InventoryManager.Instance.OnInventoryChanged += UpdateUI;
-        }
+        CloseOtherPanels();
+        _warehousePanel?.SetActive(true);
+        ShowSeeds();
+    }
+
+    public void CloseWarehouse()
+    {
+        _warehousePanel?.SetActive(false);
+    }
+
+    public void ShowSeeds()
+    {
+        _showSeeds = true;
         UpdateUI();
+    }
+
+    public void ShowCrops()
+    {
+        _showSeeds = false;
+        UpdateUI();
+    }
+
+    private void AddButtonListeners()
+    {
+        _openWarehouseButton?.onClick.AddListener(OpenWarehouse);
+        _closeWarehouseButton?.onClick.AddListener(CloseWarehouse);
+        _seedsTabButton?.onClick.AddListener(ShowSeeds);
+        _cropsTabButton?.onClick.AddListener(ShowCrops);
+    }
+
+    private void RemoveButtonListeners()
+    {
+        _openWarehouseButton?.onClick.RemoveListener(OpenWarehouse);
+        _closeWarehouseButton?.onClick.RemoveListener(CloseWarehouse);
+        _seedsTabButton?.onClick.RemoveListener(ShowSeeds);
+        _cropsTabButton?.onClick.RemoveListener(ShowCrops);
     }
 
     private void UpdateUI()
     {
-        if (_inventoryText == null || InventoryManager.Instance == null) return;
+        if (InventoryManager.Instance == null) return;
 
-        int money = InventoryManager.Instance.GetMoney();
-        int crops = InventoryManager.Instance.GetCropCount(_cropId);
-        int seeds = InventoryManager.Instance.GetSeedCount(_cropId);
+        if (_moneyText != null)
+        {
+            _moneyText.text = $"Монеты: <color=#FFD65A>{InventoryManager.Instance.GetMoney()}</color>";
+        }
 
-        _inventoryText.text = $"<b>Склад</b>\nМонеты: <color=#FFD700>💰 {money}</color>\nРедис: <color=#34C759>{crops}</color> шт.\nСемена: <color=#FFCC00>{seeds}</color> шт.";
+        if (_warehouseContentText == null) return;
+
+        List<TradeProductConfig> configs = TradeManager.Instance?.GetAllConfigs();
+        if (configs == null) return;
+
+        var content = new StringBuilder();
+        for (int i = 0; i < configs.Count; i++)
+        {
+            TradeProductConfig config = configs[i];
+            if (config == null) continue;
+
+            int amount = _showSeeds
+                ? InventoryManager.Instance.GetSeedCount(config.ProductId)
+                : InventoryManager.Instance.GetCropCount(config.ProductId);
+
+            content.Append(config.DisplayName);
+            content.Append("  <color=#A9D8B2>");
+            content.Append(amount);
+            content.AppendLine(" шт.</color>");
+        }
+
+        _warehouseContentText.text = content.ToString().TrimEnd();
+        SetTabVisuals();
+    }
+
+    private void SetTabVisuals()
+    {
+        SetButtonColor(_seedsTabButton, _showSeeds);
+        SetButtonColor(_cropsTabButton, !_showSeeds);
+    }
+
+    private void SetButtonColor(Button button, bool selected)
+    {
+        if (button == null) return;
+
+        ColorBlock colors = button.colors;
+        colors.normalColor = selected
+            ? new Color(0.25f, 0.55f, 0.35f, 1f)
+            : new Color(0.18f, 0.24f, 0.22f, 1f);
+        button.colors = colors;
+    }
+
+    private void CloseOtherPanels()
+    {
+        string[] panelNames = { "TradePanel", "MarsPanel", "RobotPanel" };
+        for (int i = 0; i < panelNames.Length; i++)
+        {
+            GameObject panel = GameObject.Find(panelNames[i]);
+            panel?.SetActive(false);
+        }
     }
 }

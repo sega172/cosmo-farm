@@ -7,7 +7,18 @@ public class SolarPanel : MonoBehaviour, IEnergyProducer
 
     private float _dustLevel;
 
-    public float ProductionRate => _config != null ? _config.ProductionRate * (1f - _dustLevel) : 0f;
+    public float DustLevel => _dustLevel;
+
+    public float ProductionRate
+    {
+        get
+        {
+            if (_config == null) return 0f;
+            float eventSolarMult = EventManager.Instance != null ? EventManager.Instance.GetTotalSolarEfficiencyMultiplier() : 1f;
+            return _config.ProductionRate * (1f - _dustLevel) * eventSolarMult;
+        }
+    }
+
     public bool IsProducing => gameObject.activeInHierarchy;
 
     private void OnEnable()
@@ -38,7 +49,8 @@ public class SolarPanel : MonoBehaviour, IEnergyProducer
     {
         if (_config != null && _dustLevel < 1f)
         {
-            _dustLevel += _config.DustAccumulationRate * Time.deltaTime;
+            float eventDustMult = EventManager.Instance != null ? EventManager.Instance.GetTotalDustAccumulationMultiplier() : 1f;
+            _dustLevel += _config.DustAccumulationRate * eventDustMult * Time.deltaTime;
             _dustLevel = Mathf.Clamp01(_dustLevel);
         }
 
@@ -50,19 +62,32 @@ public class SolarPanel : MonoBehaviour, IEnergyProducer
         }
     }
 
-    private void OnMouseDown()
+    public void Clean()
     {
         _dustLevel = 0f;
+    }
+
+    private void OnMouseDown()
+    {
+        if (UIInputBlocker.IsPointerOverUI()) return;
+        Clean();
         PlotTooltip.Instance?.Show(GetStatusText());
     }
 
     private void OnMouseEnter()
     {
+        if (UIInputBlocker.IsPointerOverUI()) return;
         PlotTooltip.Instance?.Show(GetStatusText());
     }
 
     private void OnMouseOver()
     {
+        if (UIInputBlocker.IsPointerOverUI())
+        {
+            PlotTooltip.Instance?.Hide();
+            return;
+        }
+
         PlotTooltip.Instance?.Show(GetStatusText());
     }
 

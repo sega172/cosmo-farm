@@ -18,6 +18,15 @@ public class Plot : MonoBehaviour, IEnergyConsumer
 
     public float ConsumptionRate => _config != null ? _config.EnergyConsumptionRate : 0f;
     public bool IsConsuming => _state == PlotState.Growing;
+    public PlotState State => _state;
+    public string CropId => _config != null ? _config.CropId : string.Empty;
+    public string CropDisplayName => _config != null ? _config.CropDisplayName : string.Empty;
+    public float GrowthDuration => _config != null ? _config.GrowthDuration : 0f;
+    public bool CanPlant => _state == PlotState.Empty
+        && _config != null
+        && _config.PlantPrefab != null
+        && InventoryManager.Instance != null
+        && InventoryManager.Instance.GetSeedCount(_config.CropId) > 0;
 
     private void OnEnable()
     {
@@ -46,6 +55,7 @@ public class Plot : MonoBehaviour, IEnergyConsumer
 
     private void OnMouseDown()
     {
+        if (UIInputBlocker.IsPointerOverUI()) return;
         if (_config == null) return;
 
         switch (_state)
@@ -61,11 +71,18 @@ public class Plot : MonoBehaviour, IEnergyConsumer
 
     private void OnMouseEnter()
     {
+        if (UIInputBlocker.IsPointerOverUI()) return;
         PlotTooltip.Instance?.Show(GetStatusText());
     }
 
     private void OnMouseOver()
     {
+        if (UIInputBlocker.IsPointerOverUI())
+        {
+            PlotTooltip.Instance?.Hide();
+            return;
+        }
+
         if (_state == PlotState.Growing)
         {
             PlotTooltip.Instance?.Show(GetStatusText());
@@ -80,6 +97,22 @@ public class Plot : MonoBehaviour, IEnergyConsumer
     public void OnEnergyStateChanged(bool hasEnergy)
     {
         _hasPower = hasEnergy;
+    }
+
+    public bool TryPlant()
+    {
+        if (!CanPlant) return false;
+
+        PlantCrop();
+        return _state == PlotState.Growing;
+    }
+
+    public bool TryHarvest()
+    {
+        if (_state != PlotState.Ready) return false;
+
+        Harvest();
+        return _state == PlotState.Empty;
     }
 
     private void PlantCrop()
@@ -130,11 +163,11 @@ public class Plot : MonoBehaviour, IEnergyConsumer
 
         if (InventoryManager.Instance != null)
         {
-            InventoryManager.Instance.AddCrops(_config.CropId, 1);
+            InventoryManager.Instance.AddCrops(_config.CropId, _config.HarvestAmount);
             InventoryManager.Instance.AddSeeds(_config.CropId, seedsDropped);
         }
 
-        _lastHarvestInfo = $"+1 {_config.CropDisplayName}, +{seedsDropped} Семени";
+        _lastHarvestInfo = $"+{_config.HarvestAmount} {_config.CropDisplayName}, +{seedsDropped} семян";
 
         if (_progressBar != null)
         {
@@ -196,7 +229,9 @@ public class Plot : MonoBehaviour, IEnergyConsumer
         float targetDuration = _config != null ? _config.GrowthDuration : 10f;
         return _state switch
         {
-            PlotState.Empty   => !string.IsNullOrEmpty(_lastHarvestInfo) ? $"Пусто ({_lastHarvestInfo})" : "Пусто",
+            PlotState.Empty   => !string.IsNullOrEmpty(_lastHarvestInfo)
+                ? $"{_config.CropDisplayName}: пусто ({_lastHarvestInfo})"
+                : $"{_config.CropDisplayName}: пусто",
             PlotState.Growing => _hasPower
                 ? $"Растёт: {Mathf.CeilToInt(targetDuration - _growthTimeElapsed)} сек"
                 : "⚠️ Нет питания! Рост остановлен.",

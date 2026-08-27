@@ -48,6 +48,8 @@ public class Shuttle : MonoBehaviour
 
     private void OnMouseDown()
     {
+        if (UIInputBlocker.IsPointerOverUI()) return;
+
         if (_state == ShuttleState.Docked)
         {
             TradeUI.Instance?.Open();
@@ -60,11 +62,18 @@ public class Shuttle : MonoBehaviour
 
     private void OnMouseEnter()
     {
+        if (UIInputBlocker.IsPointerOverUI()) return;
         PlotTooltip.Instance?.Show(GetStatusText());
     }
 
     private void OnMouseOver()
     {
+        if (UIInputBlocker.IsPointerOverUI())
+        {
+            PlotTooltip.Instance?.Hide();
+            return;
+        }
+
         if (_state == ShuttleState.InFlight)
         {
             PlotTooltip.Instance?.Show(GetStatusText());
