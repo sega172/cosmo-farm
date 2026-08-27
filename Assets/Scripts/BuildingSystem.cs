@@ -105,10 +105,7 @@ public class BuildingSystem : MonoBehaviour
         {
             PanelManager.Instance.OpenPanel(_panelRect.gameObject, CloseBuildingPanel);
         }
-        else
-        {
-            AnimatePanel(true);
-        }
+        AnimatePanel(true);
     }
 
     public void CloseBuildingPanel()
