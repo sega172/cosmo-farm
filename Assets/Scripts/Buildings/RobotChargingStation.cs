@@ -7,8 +7,11 @@ public class RobotChargingStation : MonoBehaviour, IEnergyConsumer, IBuildingCon
     [SerializeField] private float _energyCostPerRobotPerSec = 2f;
     [SerializeField] private float _chargeSpeedPerSec = 20f;
     [SerializeField] private float _slotSpacing = 2.2f;
+    [SerializeField] private Material _idleMaterial;
+    [SerializeField] private Material _chargingMaterial;
 
     private readonly Robot[] _slots = new Robot[9];
+    private readonly Renderer[] _slotRenderers = new Renderer[9];
     private bool _hasPower = true;
     private BuildingCondition _condition;
 
@@ -48,6 +51,7 @@ public class RobotChargingStation : MonoBehaviour, IEnergyConsumer, IBuildingCon
     private void Awake()
     {
         _condition = GetComponent<BuildingCondition>();
+        InitializeSlotRenderers();
     }
 
     private void OnEnable()
@@ -65,34 +69,38 @@ public class RobotChargingStation : MonoBehaviour, IEnergyConsumer, IBuildingCon
         {
             EnergyManager.Instance.RegisterConsumer(this);
         }
+        UpdateSlotMaterials();
     }
 
     private void Update()
     {
-        if (!HasPower) return;
-
-        for (int i = 0; i < _slots.Length; i++)
+        if (HasPower)
         {
-            Robot robot = _slots[i];
-            if (robot == null) continue;
-
-            if (robot.State == RobotState.Discharged)
+            for (int i = 0; i < _slots.Length; i++)
             {
-                _slots[i] = null;
-                continue;
-            }
+                Robot robot = _slots[i];
+                if (robot == null) continue;
 
-            if (robot.State == RobotState.Charging)
-            {
-                robot.AddBattery(_chargeSpeedPerSec * Time.deltaTime);
-
-                if (robot.CurrentBattery >= robot.MaxBattery)
+                if (robot.State == RobotState.Discharged)
                 {
-                    robot.CompleteCharging();
                     _slots[i] = null;
+                    continue;
+                }
+
+                if (robot.State == RobotState.Charging)
+                {
+                    robot.AddBattery(_chargeSpeedPerSec * Time.deltaTime);
+
+                    if (robot.CurrentBattery >= robot.MaxBattery)
+                    {
+                        robot.CompleteCharging();
+                        _slots[i] = null;
+                    }
                 }
             }
         }
+
+        UpdateSlotMaterials();
     }
 
     private void OnDisable()
@@ -173,6 +181,7 @@ public class RobotChargingStation : MonoBehaviour, IEnergyConsumer, IBuildingCon
                 _slots[i] = null;
             }
         }
+        UpdateSlotMaterials();
     }
 
     public bool IsSlotReservedBy(Robot robot)
@@ -207,6 +216,38 @@ public class RobotChargingStation : MonoBehaviour, IEnergyConsumer, IBuildingCon
 
     public void RestoreBuildingState(string json)
     {
+    }
+
+    private void InitializeSlotRenderers()
+    {
+        for (int row = -1; row <= 1; row++)
+        {
+            for (int col = -1; col <= 1; col++)
+            {
+                int index = (row + 1) * 3 + (col + 1);
+                Transform pad = transform.Find($"SlotPad_{col + 1}_{row + 1}");
+                if (pad != null)
+                {
+                    _slotRenderers[index] = pad.GetComponent<Renderer>();
+                }
+            }
+        }
+    }
+
+    private void UpdateSlotMaterials()
+    {
+        for (int i = 0; i < _slots.Length; i++)
+        {
+            if (_slotRenderers[i] == null) continue;
+
+            bool isCharging = _slots[i] != null && _slots[i].State == RobotState.Charging;
+            Material targetMat = isCharging ? _chargingMaterial : _idleMaterial;
+
+            if (targetMat != null && _slotRenderers[i].sharedMaterial != targetMat)
+            {
+                _slotRenderers[i].sharedMaterial = targetMat;
+            }
+        }
     }
 
     [Serializable]
