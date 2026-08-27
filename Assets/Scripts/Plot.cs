@@ -152,6 +152,7 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
         ApplyPlotAppearance();
         SaveBuildingState();
         PlotTooltip.Instance?.Show($"Грядка готова: {_config.CropDisplayName}");
+        RobotManager.Instance?.NotifyTaskTargetsChanged();
         return true;
     }
 
@@ -233,6 +234,7 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
             StopCoroutine(_growthCoroutine);
         }
         _growthCoroutine = StartCoroutine(GrowthRoutine());
+        RobotManager.Instance?.NotifyTaskTargetsChanged();
     }
 
     private void Harvest()
@@ -275,6 +277,7 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
         }
 
         PlotTooltip.Instance?.Show(GetStatusText());
+        RobotManager.Instance?.NotifyTaskTargetsChanged();
     }
 
     private IEnumerator GrowthRoutine()

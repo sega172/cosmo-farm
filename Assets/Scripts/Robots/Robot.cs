@@ -35,6 +35,15 @@ public class Robot : MonoBehaviour
 
     private void Update()
     {
+        if (_state == RobotState.MovingToTask || _state == RobotState.Working)
+        {
+            if (_currentTask == null || !_currentTask.IsTaskValid())
+            {
+                CancelTask();
+                return;
+            }
+        }
+
         switch (_state)
         {
             case RobotState.Idle:

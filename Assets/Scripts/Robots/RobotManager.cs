@@ -72,6 +72,22 @@ public class RobotManager : MonoBehaviour
         return _baseRobotCost + _robots.Count * 75;
     }
 
+    public void NotifyTaskTargetsChanged()
+    {
+        for (int i = 0; i < _robots.Count; i++)
+        {
+            Robot robot = _robots[i];
+            if (robot != null && robot.State != RobotState.Idle && robot.CurrentTask != null)
+            {
+                if (!robot.CurrentTask.IsTaskValid())
+                {
+                    robot.CancelTask();
+                }
+            }
+        }
+        ScanAndAssignTasks();
+    }
+
     public bool BuyNewRobot(RobotRole defaultRole = RobotRole.Universal)
     {
         if (_robotPrefab == null || !_robotPrefab.TryGetComponent<Robot>(out _)) return false;

@@ -71,6 +71,7 @@ public class SolarPanel : MonoBehaviour, IEnergyProducer
     public void Clean()
     {
         _dustLevel = 0f;
+        RobotManager.Instance?.NotifyTaskTargetsChanged();
     }
 
     private void OnMouseDown()
