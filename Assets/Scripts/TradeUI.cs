@@ -1,33 +1,29 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 public class TradeUI : MonoBehaviour
 {
+    private sealed class ProductRow
+    {
+        public TMP_InputField CountInput;
+        public TextMeshProUGUI InfoText;
+    }
+
     public static TradeUI Instance { get; private set; }
 
     [SerializeField] private GameObject _panelRoot;
-    [SerializeField] private TextMeshProUGUI _cropInfoText;
-    [SerializeField] private TextMeshProUGUI _demandText;
-    [SerializeField] private TextMeshProUGUI _sellCountText;
-    [SerializeField] private TextMeshProUGUI _sellTotalPriceText;
-    [SerializeField] private TextMeshProUGUI _seedCountText;
-    [SerializeField] private TextMeshProUGUI _seedTotalPriceText;
-    [SerializeField] private TextMeshProUGUI _seedTitleText;
-    [SerializeField] private TextMeshProUGUI _summaryProfitText;
-    [SerializeField] private Button _launchButton;
-    [SerializeField] private Button _closeButton;
 
-    [SerializeField] private Button _sellMinusBtn;
-    [SerializeField] private Button _sellPlusBtn;
-    [SerializeField] private Button _sellMaxBtn;
-    [SerializeField] private Button _seedMinusBtn;
-    [SerializeField] private Button _seedPlusBtn;
-    [SerializeField] private Button _nextProductButton;
-
-    private string _productId = "redis";
-    private int _cropsToSell = 0;
-    private int _seedsToBuy = 0;
+    private readonly Dictionary<string, int> _sellCart = new Dictionary<string, int>();
+    private readonly Dictionary<string, int> _buyCart = new Dictionary<string, int>();
+    private readonly Dictionary<string, ProductRow> _sellRows = new Dictionary<string, ProductRow>();
+    private readonly Dictionary<string, ProductRow> _buyRows = new Dictionary<string, ProductRow>();
+    private TextMeshProUGUI _balanceText;
+    private TextMeshProUGUI _purchaseTotalText;
+    private TMP_FontAsset _uiFont;
+    private Button _okButton;
+    private bool _isBuilt;
 
     private void Awake()
     {
@@ -35,44 +31,28 @@ public class TradeUI : MonoBehaviour
         {
             Instance = this;
             if (_panelRoot != null) _panelRoot.SetActive(false);
-            SetupButtonListeners();
         }
-        else
-        {
-            Destroy(gameObject);
-        }
+        else Destroy(gameObject);
     }
 
     private void OnEnable()
     {
-        if (InventoryManager.Instance != null)
-        {
-            InventoryManager.Instance.OnInventoryChanged += RefreshUI;
-        }
-        if (TradeManager.Instance != null)
-        {
-            TradeManager.Instance.OnTradeDataChanged += RefreshUI;
-        }
+        if (InventoryManager.Instance != null) InventoryManager.Instance.OnInventoryChanged += RefreshUI;
+        if (TradeManager.Instance != null) TradeManager.Instance.OnTradeDataChanged += RefreshUI;
     }
 
     private void OnDisable()
     {
-        if (InventoryManager.Instance != null)
-        {
-            InventoryManager.Instance.OnInventoryChanged -= RefreshUI;
-        }
-        if (TradeManager.Instance != null)
-        {
-            TradeManager.Instance.OnTradeDataChanged -= RefreshUI;
-        }
+        if (InventoryManager.Instance != null) InventoryManager.Instance.OnInventoryChanged -= RefreshUI;
+        if (TradeManager.Instance != null) TradeManager.Instance.OnTradeDataChanged -= RefreshUI;
     }
 
     public void Open()
     {
         MarsUI.Instance?.Close();
         RobotManagementUI.Instance?.Close();
-        _cropsToSell = 0;
-        _seedsToBuy = 0;
+        ClearCart();
+        BuildUI();
         if (_panelRoot != null) _panelRoot.SetActive(true);
         RefreshUI();
     }
@@ -82,154 +62,210 @@ public class TradeUI : MonoBehaviour
         if (_panelRoot != null) _panelRoot.SetActive(false);
     }
 
-    public void ChangeSellCount(int delta)
+    public void ClearCart()
     {
-        var config = TradeManager.Instance?.GetConfig(_productId);
-        if (config == null || InventoryManager.Instance == null) return;
-
-        int availableCrops = InventoryManager.Instance.GetCropCount(_productId);
-        int currentDemand = TradeManager.Instance.GetDemand(_productId);
-        int maxAllowed = Mathf.Min(availableCrops, currentDemand);
-
-        _cropsToSell = Mathf.Clamp(_cropsToSell + delta, 0, maxAllowed);
+        _sellCart.Clear();
+        _buyCart.Clear();
         RefreshUI();
     }
 
-    public void SetMaxSellCount()
+    public void OnConfirmClicked()
     {
-        var config = TradeManager.Instance?.GetConfig(_productId);
-        if (config == null || InventoryManager.Instance == null) return;
-
-        int availableCrops = InventoryManager.Instance.GetCropCount(_productId);
-        int currentDemand = TradeManager.Instance.GetDemand(_productId);
-        _cropsToSell = Mathf.Min(availableCrops, currentDemand);
-        RefreshUI();
+        if (TradeManager.Instance != null && TradeManager.Instance.ExecuteFlightOrder(_sellCart, _buyCart)) Close();
     }
 
-    public void ChangeBuySeedsCount(int delta)
+    private void BuildUI()
     {
-        var config = TradeManager.Instance?.GetConfig(_productId);
-        if (config == null || InventoryManager.Instance == null) return;
+        if (_isBuilt || _panelRoot == null || TradeManager.Instance == null) return;
+        _isBuilt = true;
+        for (int i = _panelRoot.transform.childCount - 1; i >= 0; i--) Destroy(_panelRoot.transform.GetChild(i).gameObject);
 
-        int playerMoney = InventoryManager.Instance.GetMoney();
-        int maxAffordable = config.SeedBuyPrice > 0 ? playerMoney / config.SeedBuyPrice : 99;
+        RectTransform panelRect = _panelRoot.GetComponent<RectTransform>();
+        panelRect.anchorMin = new Vector2(0.08f, 0.08f);
+        panelRect.anchorMax = new Vector2(0.92f, 0.92f);
+        panelRect.offsetMin = Vector2.zero;
+        panelRect.offsetMax = Vector2.zero;
 
-        _seedsToBuy = Mathf.Clamp(_seedsToBuy + delta, 0, maxAffordable);
-        RefreshUI();
-    }
+        CreateText(_panelRoot.transform, "Торговый терминал", 30, TextAlignmentOptions.Center, new Vector2(0.03f, 0.89f), new Vector2(0.97f, 0.98f));
+        CreateButton(_panelRoot.transform, "×", Close, new Vector2(0.94f, 0.91f), new Vector2(0.985f, 0.975f));
+        RectTransform sellColumn = CreatePanel(_panelRoot.transform, "SellColumn", new Color(0.08f, 0.18f, 0.16f, 0.92f), new Vector2(0.025f, 0.20f), new Vector2(0.49f, 0.88f));
+        RectTransform buyColumn = CreatePanel(_panelRoot.transform, "BuyColumn", new Color(0.10f, 0.14f, 0.22f, 0.92f), new Vector2(0.51f, 0.20f), new Vector2(0.975f, 0.88f));
+        CreateText(sellColumn, "ПРОДАТЬ", 24, TextAlignmentOptions.Center, new Vector2(0f, 0.90f), Vector2.one);
+        CreateText(buyColumn, "КУПИТЬ", 24, TextAlignmentOptions.Center, new Vector2(0f, 0.90f), Vector2.one);
 
-    public void OnLaunchClicked()
-    {
-        if (TradeManager.Instance != null)
+        List<TradeProductConfig> configs = TradeManager.Instance.GetAllConfigs();
+        int validCount = 0;
+        for (int i = 0; i < configs.Count; i++) if (configs[i] != null) validCount++;
+        float rowHeight = validCount > 0 ? Mathf.Min(0.25f, 0.82f / validCount) : 0.25f;
+        int rowIndex = 0;
+        for (int i = 0; i < configs.Count; i++)
         {
-            bool success = TradeManager.Instance.ExecuteFlightOrder(_productId, _cropsToSell, _seedsToBuy);
-            if (success)
-            {
-                Close();
-            }
+            TradeProductConfig config = configs[i];
+            if (config == null) continue;
+            float top = 0.88f - rowIndex * rowHeight;
+            float bottom = top - rowHeight + 0.015f;
+            _sellRows[config.ProductId] = CreateProductRow(sellColumn, config, true, bottom, top);
+            _buyRows[config.ProductId] = CreateProductRow(buyColumn, config, false, bottom, top);
+            rowIndex++;
         }
+
+        _balanceText = CreateText(_panelRoot.transform, string.Empty, 18, TextAlignmentOptions.Left, new Vector2(0.04f, 0.105f), new Vector2(0.30f, 0.18f));
+        _purchaseTotalText = CreateText(_panelRoot.transform, string.Empty, 17, TextAlignmentOptions.Center, new Vector2(0.30f, 0.105f), new Vector2(0.68f, 0.18f));
+        CreateButton(_panelRoot.transform, "ОЧИСТИТЬ", ClearCart, new Vector2(0.69f, 0.105f), new Vector2(0.84f, 0.18f));
+        _okButton = CreateButton(_panelRoot.transform, "OK", OnConfirmClicked, new Vector2(0.855f, 0.105f), new Vector2(0.96f, 0.18f));
     }
 
-    public void SelectNextProduct()
+    private ProductRow CreateProductRow(Transform parent, TradeProductConfig config, bool isSell, float bottom, float top)
     {
-        var configs = TradeManager.Instance?.GetAllConfigs();
-        if (configs == null || configs.Count == 0) return;
-
-        int currentIndex = configs.FindIndex(config => config != null && config.ProductId == _productId);
-        for (int offset = 1; offset <= configs.Count; offset++)
+        RectTransform row = CreatePanel(parent, config.ProductId, new Color(1f, 1f, 1f, 0.06f), new Vector2(0.025f, bottom), new Vector2(0.975f, top));
+        ProductRow productRow = new ProductRow
         {
-            int nextIndex = (Mathf.Max(0, currentIndex) + offset) % configs.Count;
-            if (configs[nextIndex] == null) continue;
-
-            _productId = configs[nextIndex].ProductId;
-            _cropsToSell = 0;
-            _seedsToBuy = 0;
-            RefreshUI();
-            return;
-        }
+            InfoText = CreateText(row, string.Empty, 16, TextAlignmentOptions.Left, new Vector2(0.025f, 0.08f), new Vector2(0.55f, 0.92f))
+        };
+        CreateRepeatButton(row, "-", () => ChangeCount(config.ProductId, isSell, -1), new Vector2(0.57f, 0.16f), new Vector2(0.65f, 0.84f));
+        productRow.CountInput = CreateInput(row, new Vector2(0.66f, 0.16f), new Vector2(0.76f, 0.84f));
+        CreateRepeatButton(row, "+", () => ChangeCount(config.ProductId, isSell, 1), new Vector2(0.77f, 0.16f), new Vector2(0.85f, 0.84f));
+        CreateButton(row, "МАКС", () => ChangeCount(config.ProductId, isSell, int.MaxValue), new Vector2(0.87f, 0.16f), new Vector2(0.975f, 0.84f));
+        productRow.CountInput.onEndEdit.AddListener(value => ApplyInput(config.ProductId, isSell, value));
+        return productRow;
     }
 
-    private void SetupButtonListeners()
+    private void ChangeCount(string productId, bool isSell, int change)
     {
-        if (_closeButton != null) _closeButton.onClick.AddListener(Close);
-        if (_launchButton != null) _launchButton.onClick.AddListener(OnLaunchClicked);
+        Dictionary<string, int> cart = isSell ? _sellCart : _buyCart;
+        cart.TryGetValue(productId, out int current);
+        int target = change == int.MaxValue ? GetMaxCount(productId, isSell) : change == 0 ? 0 : current + change;
+        cart[productId] = Mathf.Clamp(target, 0, GetMaxCount(productId, isSell));
+        RefreshUI();
+    }
 
-        if (_sellMinusBtn != null) _sellMinusBtn.onClick.AddListener(() => ChangeSellCount(-1));
-        if (_sellPlusBtn != null) _sellPlusBtn.onClick.AddListener(() => ChangeSellCount(1));
-        if (_sellMaxBtn != null) _sellMaxBtn.onClick.AddListener(SetMaxSellCount);
+    private void ApplyInput(string productId, bool isSell, string value)
+    {
+        int.TryParse(value, out int count);
+        (isSell ? _sellCart : _buyCart)[productId] = Mathf.Clamp(count, 0, GetMaxCount(productId, isSell));
+        RefreshUI();
+    }
 
-        if (_seedMinusBtn != null) _seedMinusBtn.onClick.AddListener(() => ChangeBuySeedsCount(-1));
-        if (_seedPlusBtn != null) _seedPlusBtn.onClick.AddListener(() => ChangeBuySeedsCount(1));
-        if (_nextProductButton != null) _nextProductButton.onClick.AddListener(SelectNextProduct);
+    private int GetMaxCount(string productId, bool isSell)
+    {
+        TradeProductConfig config = TradeManager.Instance?.GetConfig(productId);
+        if (config == null || InventoryManager.Instance == null) return 0;
+        if (isSell) return Mathf.Min(InventoryManager.Instance.GetCropCount(productId), TradeManager.Instance.GetDemand(productId));
+        int availableMoney = Mathf.Max(0, InventoryManager.Instance.GetMoney() - GetPurchaseTotal(productId));
+        return config.SeedBuyPrice > 0 ? availableMoney / config.SeedBuyPrice : 999;
+    }
+
+    private int GetPurchaseTotal(string excludedProductId = null)
+    {
+        int total = 0;
+        foreach (KeyValuePair<string, int> item in _buyCart)
+        {
+            if (item.Key == excludedProductId) continue;
+            TradeProductConfig config = TradeManager.Instance?.GetConfig(item.Key);
+            if (config != null) total += item.Value * config.SeedBuyPrice;
+        }
+        return total;
     }
 
     private void RefreshUI()
     {
-        if (TradeManager.Instance == null || InventoryManager.Instance == null) return;
-
-        var config = TradeManager.Instance.GetConfig(_productId);
-        if (config == null) return;
-
-        int availableCrops = InventoryManager.Instance.GetCropCount(_productId);
-        int currentDemand = TradeManager.Instance.GetDemand(_productId);
-        int playerMoney = InventoryManager.Instance.GetMoney();
-
-        int maxAllowedSell = Mathf.Min(availableCrops, currentDemand);
-        _cropsToSell = Mathf.Clamp(_cropsToSell, 0, maxAllowedSell);
-
-        int maxAffordableSeeds = config.SeedBuyPrice > 0 ? playerMoney / config.SeedBuyPrice : 99;
-        _seedsToBuy = Mathf.Clamp(_seedsToBuy, 0, maxAffordableSeeds);
-
-        int sellRevenue = _cropsToSell * config.BaseSellPrice;
-        int seedCost = _seedsToBuy * config.SeedBuyPrice;
-        int netBalance = sellRevenue - seedCost;
-
-        if (_cropInfoText != null)
+        if (!_isBuilt || TradeManager.Instance == null || InventoryManager.Instance == null) return;
+        List<TradeProductConfig> configs = TradeManager.Instance.GetAllConfigs();
+        int totalRevenue = 0;
+        bool hasItems = false;
+        for (int i = 0; i < configs.Count; i++)
         {
-            _cropInfoText.text = $"Товар: <b>{config.DisplayName}</b> (На складе: {availableCrops} шт., Цена: {config.BaseSellPrice} 💰)";
-        }
+            TradeProductConfig config = configs[i];
+            if (config == null) continue;
+            _sellCart.TryGetValue(config.ProductId, out int sellCount);
+            _buyCart.TryGetValue(config.ProductId, out int buyCount);
+            sellCount = Mathf.Clamp(sellCount, 0, GetMaxCount(config.ProductId, true));
+            buyCount = Mathf.Clamp(buyCount, 0, GetMaxCount(config.ProductId, false));
+            _sellCart[config.ProductId] = sellCount;
+            _buyCart[config.ProductId] = buyCount;
+            totalRevenue += sellCount * config.BaseSellPrice;
+            hasItems |= sellCount > 0 || buyCount > 0;
 
-        if (_demandText != null)
-        {
-            _demandText.text = $"Потребность Марса: <color=#FF9500><b>{currentDemand} шт.</b></color>";
+            ProductRow sellRow = _sellRows[config.ProductId];
+            sellRow.InfoText.text = $"<b>{config.DisplayName}</b> · {InventoryManager.Instance.GetCropCount(config.ProductId)} шт. · спрос {TradeManager.Instance.GetDemand(config.ProductId)} · +{config.BaseSellPrice}";
+            sellRow.CountInput.SetTextWithoutNotify(sellCount.ToString());
+            ProductRow buyRow = _buyRows[config.ProductId];
+            buyRow.InfoText.text = $"<b>{config.DisplayName}</b> · {config.SeedBuyPrice} мон./шт.";
+            buyRow.CountInput.SetTextWithoutNotify(buyCount.ToString());
         }
+        int totalPurchase = GetPurchaseTotal();
+        _balanceText.text = $"Баланс: <b>{InventoryManager.Instance.GetMoney()} мон.</b>";
+        _purchaseTotalText.text = $"Покупка: <color=#FFCC66><b>{totalPurchase} мон.</b></color>   Продажа: <color=#66E6A3><b>+{totalRevenue} мон.</b></color>";
+        _okButton.interactable = hasItems && totalPurchase <= InventoryManager.Instance.GetMoney();
+    }
 
-        if (_sellCountText != null)
-        {
-            _sellCountText.text = $"{_cropsToSell} шт.";
-        }
+    private RectTransform CreatePanel(Transform parent, string name, Color color, Vector2 anchorMin, Vector2 anchorMax)
+    {
+        GameObject panel = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        panel.transform.SetParent(parent, false);
+        RectTransform rect = panel.GetComponent<RectTransform>();
+        SetRect(rect, anchorMin, anchorMax);
+        panel.GetComponent<Image>().color = color;
+        return rect;
+    }
 
-        if (_sellTotalPriceText != null)
-        {
-            _sellTotalPriceText.text = $"+{sellRevenue} 💰";
-        }
+    private TextMeshProUGUI CreateText(Transform parent, string value, float size, TextAlignmentOptions alignment, Vector2 anchorMin, Vector2 anchorMax)
+    {
+        GameObject textObject = new GameObject("Text", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+        textObject.transform.SetParent(parent, false);
+        TextMeshProUGUI text = textObject.GetComponent<TextMeshProUGUI>();
+        if (_uiFont == null) _uiFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/Troubleside SDF");
+        if (_uiFont != null) text.font = _uiFont;
+        SetRect(text.rectTransform, anchorMin, anchorMax);
+        text.text = value;
+        text.fontSize = size;
+        text.alignment = alignment;
+        text.color = Color.white;
+        text.enableAutoSizing = true;
+        text.fontSizeMin = 10f;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        text.raycastTarget = false;
+        return text;
+    }
 
-        if (_seedCountText != null)
-        {
-            _seedCountText.text = $"{_seedsToBuy} шт.";
-        }
+    private Button CreateButton(Transform parent, string label, UnityEngine.Events.UnityAction action, Vector2 anchorMin, Vector2 anchorMax)
+    {
+        GameObject buttonObject = new GameObject(label, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        buttonObject.transform.SetParent(parent, false);
+        SetRect(buttonObject.GetComponent<RectTransform>(), anchorMin, anchorMax);
+        buttonObject.GetComponent<Image>().color = new Color(0.18f, 0.42f, 0.55f, 1f);
+        Button button = buttonObject.GetComponent<Button>();
+        button.onClick.AddListener(action);
+        CreateText(buttonObject.transform, label, 16, TextAlignmentOptions.Center, Vector2.zero, Vector2.one);
+        return button;
+    }
 
-        if (_seedTitleText != null)
-        {
-            _seedTitleText.text = $"Семена: {config.DisplayName} · {config.SeedBuyPrice} мон./шт. · доставка шаттлом";
-        }
+    private void CreateRepeatButton(Transform parent, string label, System.Action action, Vector2 anchorMin, Vector2 anchorMax)
+    {
+        Button button = CreateButton(parent, label, () => { }, anchorMin, anchorMax);
+        button.onClick.RemoveAllListeners();
+        HoldRepeatButton repeatButton = button.gameObject.AddComponent<HoldRepeatButton>();
+        repeatButton.Configure(action);
+    }
 
-        if (_seedTotalPriceText != null)
-        {
-            _seedTotalPriceText.text = $"-{seedCost} 💰";
-        }
+    private TMP_InputField CreateInput(Transform parent, Vector2 anchorMin, Vector2 anchorMax)
+    {
+        GameObject inputObject = new GameObject("Count", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(TMP_InputField));
+        inputObject.transform.SetParent(parent, false);
+        SetRect(inputObject.GetComponent<RectTransform>(), anchorMin, anchorMax);
+        inputObject.GetComponent<Image>().color = new Color(0.04f, 0.07f, 0.10f, 0.95f);
+        TMP_InputField input = inputObject.GetComponent<TMP_InputField>();
+        input.textComponent = CreateText(inputObject.transform, "0", 20, TextAlignmentOptions.Center, new Vector2(0.06f, 0.05f), new Vector2(0.94f, 0.95f));
+        input.contentType = TMP_InputField.ContentType.IntegerNumber;
+        input.characterLimit = 4;
+        return input;
+    }
 
-        if (_summaryProfitText != null)
-        {
-            string sign = netBalance >= 0 ? "+" : "";
-            string colorHex = netBalance >= 0 ? "#34C759" : "#FF3B30";
-            _summaryProfitText.text = $"Выручка рейса: <color={colorHex}><b>{sign}{netBalance} 💰</b></color>";
-        }
-
-        if (_launchButton != null)
-        {
-            bool canLaunch = (_cropsToSell > 0 || _seedsToBuy > 0) && (seedCost <= playerMoney);
-            _launchButton.interactable = canLaunch;
-        }
+    private void SetRect(RectTransform rect, Vector2 anchorMin, Vector2 anchorMax)
+    {
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
     }
 }

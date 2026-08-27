@@ -1,0 +1,42 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+public class BuildingDragSource : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+{
+    private GameObject _prefab;
+    private BuildingSystem _buildingSystem;
+    private RectTransform _rectTransform;
+    private bool _placementStarted;
+
+    public void Configure(BuildingSystem buildingSystem, GameObject prefab)
+    {
+        _buildingSystem = buildingSystem;
+        _prefab = prefab;
+        _rectTransform = transform as RectTransform;
+    }
+
+    public void OnBeginDrag(PointerEventData eventData)
+    {
+        _placementStarted = false;
+    }
+
+    public void OnDrag(PointerEventData eventData)
+    {
+        if (!_placementStarted && _rectTransform != null
+            && !RectTransformUtility.RectangleContainsScreenPoint(_rectTransform, eventData.position, eventData.pressEventCamera))
+        {
+            _placementStarted = true;
+            _buildingSystem?.BeginPlacement(_prefab, eventData.position);
+        }
+
+        if (!_placementStarted) return;
+        _buildingSystem?.UpdatePlacement(eventData.position);
+    }
+
+    public void OnEndDrag(PointerEventData eventData)
+    {
+        if (!_placementStarted) return;
+        _buildingSystem?.EndPlacement(eventData.position);
+        _placementStarted = false;
+    }
+}

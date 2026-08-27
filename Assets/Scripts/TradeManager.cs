@@ -2,20 +2,45 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-[System.Serializable]
-public struct TradeFlightOrder
+[Serializable]
+public struct TradeOrderLine
 {
     public string ProductId;
     public int RewardMoney;
     public int DeliveredSeeds;
     public int DeliveredCrops;
 
-    public TradeFlightOrder(string productId, int rewardMoney, int deliveredSeeds, int deliveredCrops)
+    public TradeOrderLine(string productId, int rewardMoney, int deliveredSeeds, int deliveredCrops)
     {
         ProductId = productId;
         RewardMoney = rewardMoney;
         DeliveredSeeds = deliveredSeeds;
         DeliveredCrops = deliveredCrops;
+    }
+}
+
+[Serializable]
+public class TradeFlightOrder
+{
+    public List<TradeOrderLine> Lines = new List<TradeOrderLine>();
+    public int TotalRewardMoney
+    {
+        get
+        {
+            int total = 0;
+            for (int i = 0; i < Lines.Count; i++) total += Lines[i].RewardMoney;
+            return total;
+        }
+    }
+
+    public int TotalDeliveredSeeds
+    {
+        get
+        {
+            int total = 0;
+            for (int i = 0; i < Lines.Count; i++) total += Lines[i].DeliveredSeeds;
+            return total;
+        }
     }
 }
 
@@ -34,144 +59,91 @@ public class TradeManager : MonoBehaviour
             Instance = this;
             InitializeDemandsIfNeeded();
         }
-        else
-        {
-            Destroy(gameObject);
-        }
+        else Destroy(gameObject);
     }
 
-    public List<TradeProductConfig> GetAllConfigs()
-    {
-        return _products;
-    }
+    public List<TradeProductConfig> GetAllConfigs() => _products;
 
     public TradeProductConfig GetConfig(string productId)
     {
         for (int i = 0; i < _products.Count; i++)
         {
-            if (_products[i] != null && _products[i].ProductId == productId)
-            {
-                return _products[i];
-            }
+            if (_products[i] != null && _products[i].ProductId == productId) return _products[i];
         }
         return null;
     }
 
     public int GetDemand(string productId)
     {
-        var config = GetConfig(productId);
+        TradeProductConfig config = GetConfig(productId);
         if (config == null) return 0;
-
         string key = $"Trade_Demand_{productId}";
-        if (!PlayerPrefs.HasKey(key) || PlayerPrefs.GetInt(key) <= 0)
-        {
-            RefreshDemand(productId);
-        }
-
+        if (!PlayerPrefs.HasKey(key) || PlayerPrefs.GetInt(key) <= 0) RefreshDemand(productId);
         return PlayerPrefs.GetInt(key, config.MinDemand);
     }
 
     public void RefreshDemand(string productId)
     {
-        var config = GetConfig(productId);
+        TradeProductConfig config = GetConfig(productId);
         if (config == null) return;
-
-        float mult = MarsColonyManager.Instance != null ? MarsColonyManager.Instance.GetDemandMultiplier() : 1f;
-        if (EventManager.Instance != null)
-        {
-            mult *= EventManager.Instance.GetTotalDemandMultiplier();
-        }
-        int minD = Mathf.Max(1, Mathf.RoundToInt(config.MinDemand * mult));
-        int maxD = Mathf.Max(minD, Mathf.RoundToInt(config.MaxDemand * mult));
-        int newDemand = UnityEngine.Random.Range(minD, maxD + 1);
-
-        PlayerPrefs.SetInt($"Trade_Demand_{productId}", newDemand);
+        float multiplier = MarsColonyManager.Instance != null ? MarsColonyManager.Instance.GetDemandMultiplier() : 1f;
+        if (EventManager.Instance != null) multiplier *= EventManager.Instance.GetTotalDemandMultiplier();
+        int minDemand = Mathf.Max(1, Mathf.RoundToInt(config.MinDemand * multiplier));
+        int maxDemand = Mathf.Max(minDemand, Mathf.RoundToInt(config.MaxDemand * multiplier));
+        PlayerPrefs.SetInt($"Trade_Demand_{productId}", UnityEngine.Random.Range(minDemand, maxDemand + 1));
         PlayerPrefs.Save();
         OnTradeDataChanged?.Invoke();
     }
 
-    public bool ExecuteFlightOrder(string productId, int cropsToSell, int seedsToBuy)
+    public bool ExecuteFlightOrder(IReadOnlyDictionary<string, int> cropsToSell, IReadOnlyDictionary<string, int> seedsToBuy)
     {
-        var config = GetConfig(productId);
-        if (config == null) return false;
+        if (InventoryManager.Instance == null || Shuttle.Instance == null || Shuttle.Instance.State != Shuttle.ShuttleState.Docked) return false;
+        int seedCost = 0;
+        TradeFlightOrder order = new TradeFlightOrder();
 
-        int currentCrops = InventoryManager.Instance.GetCropCount(productId);
-        int currentMoney = InventoryManager.Instance.GetMoney();
-        int currentDemand = GetDemand(productId);
-
-        if (cropsToSell > currentCrops || cropsToSell > currentDemand) return false;
-
-        int seedCost = seedsToBuy * config.SeedBuyPrice;
-        if (seedCost > currentMoney) return false;
-
-        if (cropsToSell <= 0 && seedsToBuy <= 0) return false;
-
-        // Списываем отгруженный урожай
-        if (cropsToSell > 0)
+        for (int i = 0; i < _products.Count; i++)
         {
-            InventoryManager.Instance.RemoveCrops(productId, cropsToSell);
-            int remainingDemand = Mathf.Max(0, currentDemand - cropsToSell);
-            PlayerPrefs.SetInt($"Trade_Demand_{productId}", remainingDemand);
-            PlayerPrefs.Save();
+            TradeProductConfig config = _products[i];
+            if (config == null) continue;
+            cropsToSell.TryGetValue(config.ProductId, out int sellCount);
+            seedsToBuy.TryGetValue(config.ProductId, out int buyCount);
+            if (sellCount < 0 || buyCount < 0) return false;
+            if (sellCount > InventoryManager.Instance.GetCropCount(config.ProductId) || sellCount > GetDemand(config.ProductId)) return false;
+            seedCost += buyCount * config.SeedBuyPrice;
+            if (sellCount > 0 || buyCount > 0) order.Lines.Add(new TradeOrderLine(config.ProductId, sellCount * config.BaseSellPrice, buyCount, sellCount));
         }
 
-        // Списываем деньги за покупку семян
-        if (seedCost > 0)
+        if (order.Lines.Count == 0 || seedCost > InventoryManager.Instance.GetMoney()) return false;
+        for (int i = 0; i < order.Lines.Count; i++)
         {
-            InventoryManager.Instance.RemoveMoney(seedCost);
+            TradeOrderLine line = order.Lines[i];
+            if (line.DeliveredCrops <= 0) continue;
+            InventoryManager.Instance.RemoveCrops(line.ProductId, line.DeliveredCrops);
+            PlayerPrefs.SetInt($"Trade_Demand_{line.ProductId}", Mathf.Max(0, GetDemand(line.ProductId) - line.DeliveredCrops));
         }
-
-        int rewardMoney = cropsToSell * config.BaseSellPrice;
-        var order = new TradeFlightOrder(productId, rewardMoney, seedsToBuy, cropsToSell);
-
+        if (seedCost > 0) InventoryManager.Instance.RemoveMoney(seedCost);
+        PlayerPrefs.Save();
         OnTradeDataChanged?.Invoke();
-
-        if (Shuttle.Instance != null)
-        {
-            Shuttle.Instance.LaunchFlight(order);
-            return true;
-        }
-
-        return false;
+        Shuttle.Instance.LaunchFlight(order);
+        return true;
     }
 
     public void OnFlightCompleted(TradeFlightOrder order)
     {
-        if (order.RewardMoney > 0)
+        if (order == null) return;
+        for (int i = 0; i < order.Lines.Count; i++)
         {
-            InventoryManager.Instance.AddMoney(order.RewardMoney);
+            TradeOrderLine line = order.Lines[i];
+            if (line.RewardMoney > 0) InventoryManager.Instance.AddMoney(line.RewardMoney);
+            if (line.DeliveredSeeds > 0) InventoryManager.Instance.AddSeeds(line.ProductId, line.DeliveredSeeds);
+            if (line.DeliveredCrops > 0) MarsColonyManager.Instance?.OnCropsDelivered(line.ProductId, line.DeliveredCrops);
+            if (PlayerPrefs.GetInt($"Trade_Demand_{line.ProductId}", 0) <= 0) RefreshDemand(line.ProductId);
         }
-
-        if (order.DeliveredSeeds > 0)
-        {
-            InventoryManager.Instance.AddSeeds(order.ProductId, order.DeliveredSeeds);
-        }
-
-        if (order.DeliveredCrops > 0)
-        {
-            MarsColonyManager.Instance?.OnCropsDelivered(order.ProductId, order.DeliveredCrops);
-        }
-
-        // Если спрос Марса был полностью удовлетворен, генерируем новый
-        int remainingDemand = PlayerPrefs.GetInt($"Trade_Demand_{order.ProductId}", 0);
-        if (remainingDemand <= 0)
-        {
-            RefreshDemand(order.ProductId);
-        }
-        else
-        {
-            OnTradeDataChanged?.Invoke();
-        }
+        OnTradeDataChanged?.Invoke();
     }
 
     private void InitializeDemandsIfNeeded()
     {
-        for (int i = 0; i < _products.Count; i++)
-        {
-            if (_products[i] != null)
-            {
-                GetDemand(_products[i].ProductId);
-            }
-        }
+        for (int i = 0; i < _products.Count; i++) if (_products[i] != null) GetDemand(_products[i].ProductId);
     }
 }

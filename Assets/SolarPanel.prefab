@@ -327,7 +327,7 @@ GameObject:
   - component: {fileID: 4440026570842676844}
   - component: {fileID: 7686124400684103321}
   - component: {fileID: 4634382934430726900}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: SolarPanel
   m_TagString: Untagged
   m_Icon: {fileID: 0}

@@ -472,7 +472,7 @@ GameObject:
   - component: {fileID: 1098437069807533490}
   - component: {fileID: 7031159900390539207}
   - component: {fileID: 4686018672833999513}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Robot
   m_TagString: Untagged
   m_Icon: {fileID: 0}

@@ -90,6 +90,8 @@ public class RobotManager : MonoBehaviour
     {
         if (robot != null && !_robots.Contains(robot))
         {
+            int robotsLayer = LayerMask.NameToLayer("Robots");
+            if (robotsLayer >= 0) robot.gameObject.layer = robotsLayer;
             _robots.Add(robot);
             robot.OnRoleChanged += HandleRobotChanged;
             robot.OnTaskCompleted += HandleRobotChanged;

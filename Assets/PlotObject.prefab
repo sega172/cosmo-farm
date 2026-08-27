@@ -44,7 +44,7 @@ GameObject:
   - component: {fileID: 1193238581729580835}
   - component: {fileID: 6321186291181818532}
   - component: {fileID: 4463351411451014055}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: PlotObject
   m_TagString: Untagged
   m_Icon: {fileID: 0}

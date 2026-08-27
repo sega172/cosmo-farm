@@ -147,7 +147,7 @@ public class Shuttle : MonoBehaviour
         TradeManager.Instance?.OnFlightCompleted(_currentOrder);
         _state = ShuttleState.Docked;
 
-        PlotTooltip.Instance?.Show($"🚀 Рейс завершен!\nДоставлено: <color=#FFD700>+{_currentOrder.RewardMoney} 💰</color>, <color=#FFCC00>+{_currentOrder.DeliveredSeeds} семян</color>");
+        PlotTooltip.Instance?.Show($"🚀 Рейс завершен!\nДоставлено: <color=#FFD700>+{_currentOrder.TotalRewardMoney} 💰</color>, <color=#FFCC00>+{_currentOrder.TotalDeliveredSeeds} семян</color>");
     }
 
     private string GetStatusText()

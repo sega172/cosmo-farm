@@ -7276,6 +7276,58 @@ RectTransform:
   m_CorrespondingSourceObject: {fileID: 8793758306808801526, guid: 756e72e4419b5e34885215447604ef10, type: 3}
   m_PrefabInstance: {fileID: 4692704070895423390}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1168257900
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1168257902}
+  - component: {fileID: 1168257901}
+  m_Layer: 0
+  m_Name: BuildingSystem
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1168257901
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1168257900}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b1396c1c2270d1648bb6d76bed996c22, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingSystem
+  _camera: {fileID: 1040178624}
+  _platform: {fileID: 1031109852}
+  _canvas: {fileID: 1777116173}
+  _plotPrefab: {fileID: 1884961550680790345, guid: a90a00ede63dcd249a645aeaee3ced7d, type: 3}
+  _solarPanelPrefab: {fileID: 8248789439828225107, guid: 9d57ad93ef2832b4383bafe45188071e, type: 3}
+  _batteryPrefab: {fileID: 3778469174121457696, guid: aa9977ccac9bf5044928d87a28096b39, type: 3}
+  _cellSize: 10
+  _gridSize: 5
+--- !u!4 &1168257902
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1168257900}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!4 &1176411089 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8793550908941574819, guid: a90a00ede63dcd249a645aeaee3ced7d, type: 3}
@@ -10302,22 +10354,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TradeUI
   _panelRoot: {fileID: 559011552}
-  _cropInfoText: {fileID: 57343820}
-  _demandText: {fileID: 418426353}
-  _sellCountText: {fileID: 726010093}
-  _sellTotalPriceText: {fileID: 1382352135}
-  _seedCountText: {fileID: 1779169746}
-  _seedTotalPriceText: {fileID: 1508230340}
-  _seedTitleText: {fileID: 1737864544}
-  _summaryProfitText: {fileID: 338784649}
-  _launchButton: {fileID: 503184865}
-  _closeButton: {fileID: 1746383009}
-  _sellMinusBtn: {fileID: 1242465420}
-  _sellPlusBtn: {fileID: 1020124218}
-  _sellMaxBtn: {fileID: 202366807}
-  _seedMinusBtn: {fileID: 1520226687}
-  _seedPlusBtn: {fileID: 1965626301}
-  _nextProductButton: {fileID: 2027353935}
 --- !u!1 &1715673523
 GameObject:
   m_ObjectHideFlags: 0
@@ -13786,3 +13822,4 @@ SceneRoots:
   - {fileID: 1203204160}
   - {fileID: 1532096334}
   - {fileID: 361536589}
+  - {fileID: 1168257902}
