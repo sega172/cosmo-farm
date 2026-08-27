@@ -24,6 +24,7 @@ public class TradeUI : MonoBehaviour
     private TMP_FontAsset _uiFont;
     private Button _okButton;
     private bool _isBuilt;
+    private bool _isSubscribed;
 
     private void Awake()
     {
@@ -37,14 +38,40 @@ public class TradeUI : MonoBehaviour
 
     private void OnEnable()
     {
-        if (InventoryManager.Instance != null) InventoryManager.Instance.OnInventoryChanged += RefreshUI;
-        if (TradeManager.Instance != null) TradeManager.Instance.OnTradeDataChanged += RefreshUI;
+        Subscribe();
+    }
+
+    private void Start()
+    {
+        Subscribe();
     }
 
     private void OnDisable()
     {
+        Unsubscribe();
+    }
+
+    private void Subscribe()
+    {
+        if (_isSubscribed) return;
+        bool hasInventory = InventoryManager.Instance != null;
+        bool hasTrade = TradeManager.Instance != null;
+
+        if (hasInventory) InventoryManager.Instance.OnInventoryChanged += RefreshUI;
+        if (hasTrade) TradeManager.Instance.OnTradeDataChanged += RefreshUI;
+
+        if (hasInventory && hasTrade)
+        {
+            _isSubscribed = true;
+        }
+    }
+
+    private void Unsubscribe()
+    {
+        if (!_isSubscribed) return;
         if (InventoryManager.Instance != null) InventoryManager.Instance.OnInventoryChanged -= RefreshUI;
         if (TradeManager.Instance != null) TradeManager.Instance.OnTradeDataChanged -= RefreshUI;
+        _isSubscribed = false;
     }
 
     public void Open()

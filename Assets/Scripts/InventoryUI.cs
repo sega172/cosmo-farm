@@ -15,20 +15,18 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] private Button _cropsTabButton;
 
     private bool _showSeeds = true;
+    private bool _isSubscribed;
 
     private void OnEnable()
     {
-        if (InventoryManager.Instance != null)
-        {
-            InventoryManager.Instance.OnInventoryChanged += UpdateUI;
-        }
-
+        Subscribe();
         AddButtonListeners();
         UpdateUI();
     }
 
     private void Start()
     {
+        Subscribe();
         if (_warehousePanel != null)
         {
             _warehousePanel.SetActive(false);
@@ -44,12 +42,25 @@ public class InventoryUI : MonoBehaviour
 
     private void OnDisable()
     {
+        Unsubscribe();
+        RemoveButtonListeners();
+    }
+
+    private void Subscribe()
+    {
+        if (_isSubscribed || InventoryManager.Instance == null) return;
+        InventoryManager.Instance.OnInventoryChanged += UpdateUI;
+        _isSubscribed = true;
+    }
+
+    private void Unsubscribe()
+    {
+        if (!_isSubscribed) return;
         if (InventoryManager.Instance != null)
         {
             InventoryManager.Instance.OnInventoryChanged -= UpdateUI;
         }
-
-        RemoveButtonListeners();
+        _isSubscribed = false;
     }
 
     public void OpenWarehouse()
