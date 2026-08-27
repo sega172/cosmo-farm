@@ -25,6 +25,12 @@ public class Robot : MonoBehaviour
     [SerializeField] private float _moveBatteryDrainPerSec = 1.5f;
     [SerializeField] private float _workBatteryDrainPerSec = 2.5f;
     [SerializeField] private float _lowBatteryThresholdPercent = 0.30f;
+    [SerializeField] private Material _universalMaterial;
+    [SerializeField] private Material _engineerMaterial;
+    [SerializeField] private Material _farmerMaterial;
+    [SerializeField] private Material _cleanerMaterial;
+    [SerializeField] private Renderer _headRenderer;
+    [SerializeField] private Renderer _bodyRenderer;
 
     private RobotState _state = RobotState.Idle;
     private RobotTask _currentTask;
@@ -82,6 +88,8 @@ public class Robot : MonoBehaviour
         {
             _progressBar.SetVisible(false);
         }
+
+        ApplyRoleMaterial();
     }
 
     private void Update()
@@ -143,6 +151,7 @@ public class Robot : MonoBehaviour
         _currentRole = role;
         _robotName = name;
         gameObject.name = name;
+        ApplyRoleMaterial();
     }
 
     public void SetRole(RobotRole newRole)
@@ -151,6 +160,7 @@ public class Robot : MonoBehaviour
         _currentRole = newRole;
 
         CancelTask();
+        ApplyRoleMaterial();
         OnRoleChanged?.Invoke(this);
     }
 
@@ -236,6 +246,37 @@ public class Robot : MonoBehaviour
         if (_lineRenderer != null) _lineRenderer.enabled = false;
         if (_progressBar != null) _progressBar.SetVisible(false);
         RobotManager.Instance?.NotifyTaskTargetsChanged();
+    }
+
+    public void ApplyRoleMaterial()
+    {
+        if (_headRenderer == null)
+        {
+            Transform head = transform.Find("Head");
+            if (head != null) _headRenderer = head.GetComponent<Renderer>();
+        }
+
+        if (_bodyRenderer == null)
+        {
+            Transform body = transform.Find("Body");
+            if (body != null) _bodyRenderer = body.GetComponent<Renderer>();
+            if (_bodyRenderer == null) _bodyRenderer = GetComponent<Renderer>();
+        }
+
+        Material targetMat = _currentRole switch
+        {
+            RobotRole.Universal => _universalMaterial,
+            RobotRole.Engineer => _engineerMaterial,
+            RobotRole.Farmer => _farmerMaterial,
+            RobotRole.Cleaner => _cleanerMaterial,
+            _ => _universalMaterial
+        };
+
+        if (targetMat != null)
+        {
+            if (_headRenderer != null) _headRenderer.sharedMaterial = targetMat;
+            if (_bodyRenderer != null) _bodyRenderer.sharedMaterial = targetMat;
+        }
     }
 
     private void MoveToTaskStep()
