@@ -52,7 +52,8 @@ public class TechnologyUI : MonoBehaviour
         if (_canvas == null) _canvas = FindFirstObjectByType<Canvas>();
         if (_canvas == null) return;
 
-        _panel = CreatePanel(_canvas.transform, "TechnologyPanel", new Color(0.08f, 0.12f, 0.18f, 0.94f),
+        Transform staticParent = PanelManager.Instance != null ? PanelManager.Instance.StaticGroup : _canvas.transform;
+        _panel = CreatePanel(staticParent, "TechnologyPanel", new Color(0.08f, 0.12f, 0.18f, 0.94f),
             new Vector2(0.77f, 0.78f), new Vector2(0.99f, 0.90f));
         _statusText = CreateText(_panel, string.Empty, 16f, TextAlignmentOptions.Left,
             new Vector2(0.05f, 0.48f), new Vector2(0.95f, 0.95f));

@@ -101,13 +101,32 @@ public class BuildingSystem : MonoBehaviour
         if (_panelRect == null) return;
         _selectedCategory = BuildingCategory.None;
         ShowCategories();
-        AnimatePanel(true);
+        if (PanelManager.Instance != null)
+        {
+            PanelManager.Instance.OpenPanel(_panelRect.gameObject, CloseBuildingPanel);
+        }
+        else
+        {
+            AnimatePanel(true);
+        }
     }
 
     public void CloseBuildingPanel()
     {
         CancelPlacement();
         AnimatePanel(false);
+    }
+
+    private void ClosePanelRequested()
+    {
+        if (PanelManager.Instance != null)
+        {
+            PanelManager.Instance.CloseActivePanel();
+        }
+        else
+        {
+            CloseBuildingPanel();
+        }
     }
 
     public void ReturnToCategories()
@@ -759,17 +778,20 @@ public class BuildingSystem : MonoBehaviour
         if (_canvas == null) _canvas = FindFirstObjectByType<Canvas>();
         if (_canvas == null) return;
 
-        Button buildButton = CreateButton(_canvas.transform, "СТРОИТЬ", OpenBuildingPanel, new Vector2(0.42f, 0.015f), new Vector2(0.58f, 0.075f));
+        Transform staticParent = PanelManager.Instance != null ? PanelManager.Instance.StaticGroup : _canvas.transform;
+        Transform overlayParent = PanelManager.Instance != null ? PanelManager.Instance.OverlayGroup : _canvas.transform;
+
+        Button buildButton = CreateButton(staticParent, "СТРОИТЬ", OpenBuildingPanel, new Vector2(0.42f, 0.015f), new Vector2(0.58f, 0.075f));
         buildButton.gameObject.name = "BuildButton";
 
-        _panelRect = CreatePanel(_canvas.transform, "BuildingPanel", new Color(0.055f, 0.085f, 0.13f, 0.97f), new Vector2(0f, 0f), new Vector2(1f, 0.34f));
+        _panelRect = CreatePanel(overlayParent, "BuildingPanel", new Color(0.055f, 0.085f, 0.13f, 0.97f), new Vector2(0f, 0f), new Vector2(1f, 0.34f));
         _panelRect.anchoredPosition = new Vector2(0f, -Screen.height * 0.36f);
         _titleText = CreateText(_panelRect, "СТРОИТЕЛЬСТВО", 26, TextAlignmentOptions.Left, new Vector2(0.03f, 0.78f), new Vector2(0.55f, 0.96f));
-        CreateButton(_panelRect, "X", CloseBuildingPanel, new Vector2(0.945f, 0.80f), new Vector2(0.985f, 0.95f));
+        CreateButton(_panelRect, "X", ClosePanelRequested, new Vector2(0.945f, 0.80f), new Vector2(0.985f, 0.95f));
         _contentRoot = CreatePanel(_panelRect, "Content", new Color(1f, 1f, 1f, 0.035f), new Vector2(0.02f, 0.08f), new Vector2(0.98f, 0.75f));
         _panelRect.gameObject.SetActive(false);
 
-        _contextMenuRect = CreatePanel(_canvas.transform, "BuildingContextMenu", new Color(0.045f, 0.07f, 0.11f, 0.98f), Vector2.zero, Vector2.zero);
+        _contextMenuRect = CreatePanel(overlayParent, "BuildingContextMenu", new Color(0.045f, 0.07f, 0.11f, 0.98f), Vector2.zero, Vector2.zero);
         _contextMenuRect.anchorMin = new Vector2(0.5f, 0.5f);
         _contextMenuRect.anchorMax = new Vector2(0.5f, 0.5f);
         _contextMenuRect.pivot = new Vector2(0.5f, 0.5f);

@@ -49,11 +49,16 @@ public class TradeUI : MonoBehaviour
 
     public void Open()
     {
-        MarsUI.Instance?.Close();
-        RobotManagementUI.Instance?.Close();
         ClearCart();
         BuildUI();
-        if (_panelRoot != null) _panelRoot.SetActive(true);
+        if (PanelManager.Instance != null)
+        {
+            PanelManager.Instance.OpenPanel(_panelRoot, Close);
+        }
+        else
+        {
+            if (_panelRoot != null) _panelRoot.SetActive(true);
+        }
         RefreshUI();
     }
 
@@ -71,7 +76,29 @@ public class TradeUI : MonoBehaviour
 
     public void OnConfirmClicked()
     {
-        if (TradeManager.Instance != null && TradeManager.Instance.ExecuteFlightOrder(_sellCart, _buyCart)) Close();
+        if (TradeManager.Instance != null && TradeManager.Instance.ExecuteFlightOrder(_sellCart, _buyCart))
+        {
+            if (PanelManager.Instance != null)
+            {
+                PanelManager.Instance.CloseActivePanel();
+            }
+            else
+            {
+                Close();
+            }
+        }
+    }
+
+    private void ClosePanelRequested()
+    {
+        if (PanelManager.Instance != null)
+        {
+            PanelManager.Instance.CloseActivePanel();
+        }
+        else
+        {
+            Close();
+        }
     }
 
     private void BuildUI()
@@ -87,7 +114,7 @@ public class TradeUI : MonoBehaviour
         panelRect.offsetMax = Vector2.zero;
 
         CreateText(_panelRoot.transform, "Торговый терминал", 30, TextAlignmentOptions.Center, new Vector2(0.03f, 0.89f), new Vector2(0.97f, 0.98f));
-        CreateButton(_panelRoot.transform, "×", Close, new Vector2(0.94f, 0.91f), new Vector2(0.985f, 0.975f));
+        CreateButton(_panelRoot.transform, "×", ClosePanelRequested, new Vector2(0.94f, 0.91f), new Vector2(0.985f, 0.975f));
         RectTransform sellColumn = CreatePanel(_panelRoot.transform, "SellColumn", new Color(0.08f, 0.18f, 0.16f, 0.92f), new Vector2(0.025f, 0.20f), new Vector2(0.49f, 0.88f));
         RectTransform buyColumn = CreatePanel(_panelRoot.transform, "BuyColumn", new Color(0.10f, 0.14f, 0.22f, 0.92f), new Vector2(0.51f, 0.20f), new Vector2(0.975f, 0.88f));
         CreateText(sellColumn, "ПРОДАТЬ", 24, TextAlignmentOptions.Center, new Vector2(0f, 0.90f), Vector2.one);

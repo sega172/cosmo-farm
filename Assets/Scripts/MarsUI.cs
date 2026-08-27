@@ -60,16 +60,33 @@ public class MarsUI : MonoBehaviour
 
     public void Open()
     {
-        TradeUI.Instance?.Close();
-        RobotManagementUI.Instance?.Close();
         BuildUI();
-        if (_panelRoot != null) _panelRoot.SetActive(true);
+        if (PanelManager.Instance != null)
+        {
+            PanelManager.Instance.OpenPanel(_panelRoot, Close);
+        }
+        else
+        {
+            if (_panelRoot != null) _panelRoot.SetActive(true);
+        }
         RefreshUI();
     }
 
     public void Close()
     {
         if (_panelRoot != null) _panelRoot.SetActive(false);
+    }
+
+    private void ClosePanelRequested()
+    {
+        if (PanelManager.Instance != null)
+        {
+            PanelManager.Instance.CloseActivePanel();
+        }
+        else
+        {
+            Close();
+        }
     }
 
     private void BuildUI()
@@ -91,7 +108,7 @@ public class MarsUI : MonoBehaviour
             new Vector2(0.035f, 0.895f), new Vector2(0.82f, 0.975f), false, Color.white);
         CreateText(_panelRoot.transform, "Ключевые показатели снабжения и развития", 14f, TextAlignmentOptions.Left,
             new Vector2(0.037f, 0.855f), new Vector2(0.82f, 0.905f), false, new Color(0.58f, 0.70f, 0.80f));
-        CreateButton(_panelRoot.transform, "X", Close, new Vector2(0.91f, 0.89f), new Vector2(0.97f, 0.97f));
+        CreateButton(_panelRoot.transform, "X", ClosePanelRequested, new Vector2(0.91f, 0.89f), new Vector2(0.97f, 0.97f));
 
         RectTransform statusCard = CreatePanel(_panelRoot.transform, "Status", new Color(0.08f, 0.15f, 0.20f, 1f),
             new Vector2(0.035f, 0.745f), new Vector2(0.965f, 0.84f));

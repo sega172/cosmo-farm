@@ -52,15 +52,32 @@ public class RobotManagementUI : MonoBehaviour
 
     public void Open()
     {
-        TradeUI.Instance?.Close();
-        MarsUI.Instance?.Close();
-        if (_panelRoot != null) _panelRoot.SetActive(true);
+        if (PanelManager.Instance != null)
+        {
+            PanelManager.Instance.OpenPanel(_panelRoot, Close);
+        }
+        else
+        {
+            if (_panelRoot != null) _panelRoot.SetActive(true);
+        }
         RefreshUI();
     }
 
     public void Close()
     {
         if (_panelRoot != null) _panelRoot.SetActive(false);
+    }
+
+    private void ClosePanelRequested()
+    {
+        if (PanelManager.Instance != null)
+        {
+            PanelManager.Instance.CloseActivePanel();
+        }
+        else
+        {
+            Close();
+        }
     }
 
     public void CycleSelectedRobotRole()
@@ -113,7 +130,7 @@ public class RobotManagementUI : MonoBehaviour
     private void SetupListeners()
     {
         if (_openButton != null) _openButton.onClick.AddListener(Open);
-        if (_closeButton != null) _closeButton.onClick.AddListener(Close);
+        if (_closeButton != null) _closeButton.onClick.AddListener(ClosePanelRequested);
         if (_buyRobotButton != null) _buyRobotButton.onClick.AddListener(BuyRobotClicked);
         if (_cycleRoleButton != null) _cycleRoleButton.onClick.AddListener(CycleSelectedRobotRole);
         if (_selectNextRobotButton != null) _selectNextRobotButton.onClick.AddListener(SelectNextRobot);

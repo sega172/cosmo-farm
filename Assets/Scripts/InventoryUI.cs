@@ -49,14 +49,32 @@ public class InventoryUI : MonoBehaviour
 
     public void OpenWarehouse()
     {
-        CloseOtherPanels();
-        _warehousePanel?.SetActive(true);
+        if (PanelManager.Instance != null)
+        {
+            PanelManager.Instance.OpenPanel(_warehousePanel, CloseWarehouse);
+        }
+        else
+        {
+            _warehousePanel?.SetActive(true);
+        }
         ShowSeeds();
     }
 
     public void CloseWarehouse()
     {
         _warehousePanel?.SetActive(false);
+    }
+
+    private void ClosePanelRequested()
+    {
+        if (PanelManager.Instance != null)
+        {
+            PanelManager.Instance.CloseActivePanel();
+        }
+        else
+        {
+            CloseWarehouse();
+        }
     }
 
     public void ShowSeeds()
@@ -74,7 +92,7 @@ public class InventoryUI : MonoBehaviour
     private void AddButtonListeners()
     {
         _openWarehouseButton?.onClick.AddListener(OpenWarehouse);
-        _closeWarehouseButton?.onClick.AddListener(CloseWarehouse);
+        _closeWarehouseButton?.onClick.AddListener(ClosePanelRequested);
         _seedsTabButton?.onClick.AddListener(ShowSeeds);
         _cropsTabButton?.onClick.AddListener(ShowCrops);
     }
@@ -82,7 +100,7 @@ public class InventoryUI : MonoBehaviour
     private void RemoveButtonListeners()
     {
         _openWarehouseButton?.onClick.RemoveListener(OpenWarehouse);
-        _closeWarehouseButton?.onClick.RemoveListener(CloseWarehouse);
+        _closeWarehouseButton?.onClick.RemoveListener(ClosePanelRequested);
         _seedsTabButton?.onClick.RemoveListener(ShowSeeds);
         _cropsTabButton?.onClick.RemoveListener(ShowCrops);
     }
@@ -145,13 +163,5 @@ public class InventoryUI : MonoBehaviour
         button.colors = colors;
     }
 
-    private void CloseOtherPanels()
-    {
-        string[] panelNames = { "TradePanel", "MarsPanel", "RobotPanel" };
-        for (int i = 0; i < panelNames.Length; i++)
-        {
-            GameObject panel = GameObject.Find(panelNames[i]);
-            panel?.SetActive(false);
-        }
-    }
+
 }
