@@ -639,6 +639,12 @@ MonoBehaviour:
   _moveBatteryDrainPerSec: 1.5
   _workBatteryDrainPerSec: 2.5
   _lowBatteryThresholdPercent: 0.3
+  _universalMaterial: {fileID: 2100000, guid: 9c50bce5779511241b2babe0420dd4af, type: 2}
+  _engineerMaterial: {fileID: 2100000, guid: b05db3405c25dd94cac06db185d9d21e, type: 2}
+  _farmerMaterial: {fileID: 2100000, guid: 9b960d65578658d468bcd296c5c066da, type: 2}
+  _cleanerMaterial: {fileID: 2100000, guid: ea9b2946ef67c90458912c324d080758, type: 2}
+  _headRenderer: {fileID: 1123062135896467750}
+  _bodyRenderer: {fileID: 8544729330298046086}
 --- !u!1 &6373676296209879860
 GameObject:
   m_ObjectHideFlags: 0
