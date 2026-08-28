@@ -9,7 +9,7 @@ public class EnergyManager : MonoBehaviour
     public static EnergyManager Instance { get; private set; }
 
     [SerializeField] private float _baseCapacity = 100f;
-    [SerializeField] private float _startingEnergy = 50f;
+    [SerializeField] private float _startingEnergy = 250f;
 
     private float _currentEnergy;
     private float _maxEnergy;

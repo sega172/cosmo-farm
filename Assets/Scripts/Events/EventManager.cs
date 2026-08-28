@@ -24,8 +24,8 @@ public class EventManager : MonoBehaviour
     public static EventManager Instance { get; private set; }
 
     [SerializeField] private List<GameEventSO> _possibleEvents = new List<GameEventSO>();
-    [SerializeField] private float _minIntervalBetweenEvents = 20f;
-    [SerializeField] private float _maxIntervalBetweenEvents = 40f;
+    [SerializeField] private float _minIntervalBetweenEvents = 90f;
+    [SerializeField] private float _maxIntervalBetweenEvents = 150f;
     [SerializeField] private bool _autoTriggerEvents = true;
 
     private List<ActiveEvent> _activeEvents = new List<ActiveEvent>();

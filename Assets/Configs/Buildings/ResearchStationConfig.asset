@@ -12,5 +12,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b7ed95e9c2eb3df4ba5b15ea26ebf5c7, type: 3}
   m_Name: ResearchStationConfig
   m_EditorClassIdentifier: Assembly-CSharp::ResearchStationConfig
-  _researchPointsPerSecond: 1
-  _energyConsumptionRate: 8
+  _researchPointsPerSecond: 0.5
+  _energyConsumptionRate: 6

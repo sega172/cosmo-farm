@@ -2,7 +2,8 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class RobotChargingStation : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvider, IBuildingStatePersistence
+public class RobotChargingStation : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvider,
+    IBuildingStatePersistence, IRobotChargingPoint
 {
     [SerializeField] private float _energyCostPerRobotPerSec = 2f;
     [SerializeField] private float _chargeSpeedPerSec = 20f;
@@ -18,6 +19,8 @@ public class RobotChargingStation : MonoBehaviour, IEnergyConsumer, IBuildingCon
     public float ConsumptionRate => ActiveChargingCount * _energyCostPerRobotPerSec;
     public bool IsConsuming => ActiveChargingCount > 0 && HasPower;
     public bool HasPower => _hasPower && (_condition == null || _condition.CanOperate);
+    public bool IsChargingAvailable => HasPower;
+    public float ChargeSpeedPerSec => Mathf.Max(0.01f, _chargeSpeedPerSec);
     public int TotalSlots => 9;
 
     public int OccupiedSlotsCount
@@ -89,7 +92,7 @@ public class RobotChargingStation : MonoBehaviour, IEnergyConsumer, IBuildingCon
 
                 if (robot.State == RobotState.Charging)
                 {
-                    robot.AddBattery(_chargeSpeedPerSec * Time.deltaTime);
+                    robot.AddBattery(ChargeSpeedPerSec * Time.deltaTime);
 
                     if (robot.CurrentBattery >= robot.MaxBattery)
                     {

@@ -1,10 +1,12 @@
 using System.Collections;
+using System.Collections.Generic;
+using System.Text;
 using DG.Tweening;
 using UnityEngine;
 
 public class Shuttle : MonoBehaviour
 {
-    public enum ShuttleState { Docked, InFlight }
+    public enum ShuttleState { Docked, Loading, InFlight }
 
     public static Shuttle Instance { get; private set; }
 
@@ -14,6 +16,7 @@ public class Shuttle : MonoBehaviour
     [SerializeField] private Transform plasma;
     [SerializeField] private float plasmaEnabledZ = 2.5f;
     [SerializeField] private float _flightDuration = 10f;
+    [SerializeField] private Transform _logisticsPoint;
 
     private ShuttleState _state = ShuttleState.Docked;
     private Vector3 _dockedPosition;
@@ -21,9 +24,12 @@ public class Shuttle : MonoBehaviour
     private TradeFlightOrder _currentOrder;
     private float _flightRemainingTime;
     private Sequence _animationSequence;
+    private readonly Dictionary<string, int> _requiredCargo = new Dictionary<string, int>();
+    private readonly Dictionary<string, int> _loadedCargo = new Dictionary<string, int>();
 
     public ShuttleState State => _state;
     public float FlightRemainingTime => _flightRemainingTime;
+    public Vector3 LogisticsPosition => _logisticsPoint != null ? _logisticsPoint.position : transform.position;
 
     private void Awake()
     {
@@ -54,6 +60,10 @@ public class Shuttle : MonoBehaviour
         {
             TradeUI.Instance?.Open();
         }
+        else if (_state == ShuttleState.Loading)
+        {
+            CancelLoading();
+        }
         else
         {
             PlotTooltip.Instance?.Show(GetStatusText());
@@ -74,7 +84,7 @@ public class Shuttle : MonoBehaviour
             return;
         }
 
-        if (_state == ShuttleState.InFlight)
+        if (_state == ShuttleState.InFlight || _state == ShuttleState.Loading)
         {
             PlotTooltip.Instance?.Show(GetStatusText());
         }
@@ -87,12 +97,90 @@ public class Shuttle : MonoBehaviour
 
     public void LaunchFlight(TradeFlightOrder order)
     {
-        if (_state != ShuttleState.Docked) return;
+        if (_state != ShuttleState.Docked && _state != ShuttleState.Loading) return;
 
         _currentOrder = order;
         _state = ShuttleState.InFlight;
         TradeUI.Instance?.Close();
         StartCoroutine(FlightRoutine());
+    }
+
+    public bool BeginLoading(TradeFlightOrder order)
+    {
+        if (order == null || _state != ShuttleState.Docked) return false;
+
+        _currentOrder = order;
+        _requiredCargo.Clear();
+        _loadedCargo.Clear();
+        for (int i = 0; i < order.Lines.Count; i++)
+        {
+            TradeOrderLine line = order.Lines[i];
+            if (line.DeliveredCrops <= 0) continue;
+            _requiredCargo.TryGetValue(line.ProductId, out int current);
+            _requiredCargo[line.ProductId] = current + line.DeliveredCrops;
+        }
+
+        _state = ShuttleState.Loading;
+        TradeUI.Instance?.Close();
+        if (GetRemainingCargoCount() == 0) LaunchFlight(order);
+        return true;
+    }
+
+    public bool CanAcceptCargo(LogisticsResourceType resourceType, string resourceId, int amount)
+    {
+        if (_state != ShuttleState.Loading || resourceType != LogisticsResourceType.Crop || amount <= 0) return false;
+        _requiredCargo.TryGetValue(resourceId, out int required);
+        _loadedCargo.TryGetValue(resourceId, out int loaded);
+        return loaded + amount <= required;
+    }
+
+    public bool TryReceiveCargo(LogisticsResourceType resourceType, string resourceId, int amount)
+    {
+        if (!CanAcceptCargo(resourceType, resourceId, amount)) return false;
+        _loadedCargo.TryGetValue(resourceId, out int loaded);
+        _loadedCargo[resourceId] = loaded + amount;
+        TradeManager.Instance?.NotifyStorageChanged();
+        if (GetRemainingCargoCount() == 0) LaunchFlight(_currentOrder);
+        return true;
+    }
+
+    public bool CancelLoading()
+    {
+        if (_state != ShuttleState.Loading || _currentOrder == null) return false;
+
+        TradeFlightOrder cancelledOrder = _currentOrder;
+        LogisticsResourceItem[] queuedResources = FindObjectsByType<LogisticsResourceItem>(
+            FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < queuedResources.Length; i++)
+        {
+            if (queuedResources[i] != null && queuedResources[i].Destination == this)
+            {
+                queuedResources[i].SetDestination(null);
+            }
+        }
+
+        int visualIndex = 0;
+        foreach (KeyValuePair<string, int> pair in _loadedCargo)
+        {
+            for (int amountIndex = 0; amountIndex < pair.Value; amountIndex++)
+            {
+                int column = visualIndex % 3;
+                int row = visualIndex / 3;
+                Vector3 offset = new Vector3((column - 1) * 0.65f, 0.35f, row * 0.65f);
+                LogisticsResourceItem.Spawn(LogisticsResourceType.Crop, pair.Key, 1,
+                    LogisticsPosition + offset);
+                visualIndex++;
+            }
+        }
+
+        _state = ShuttleState.Docked;
+        _currentOrder = null;
+        _requiredCargo.Clear();
+        _loadedCargo.Clear();
+        TradeManager.Instance?.OnFlightCancelled(cancelledOrder);
+        RobotManager.Instance?.NotifyTaskTargetsChanged();
+        PlotTooltip.Instance?.Show("Рейс отменён. Груз выгружается и будет возвращён на склады.");
+        return true;
     }
 
     private IEnumerator FlightRoutine()
@@ -156,9 +244,38 @@ public class Shuttle : MonoBehaviour
         {
             return "<b>Торговый Шаттл</b>\nНажмите для торговли с Марсом";
         }
+        if (_state == ShuttleState.Loading)
+        {
+            return GetLoadingStatusText();
+        }
         else
         {
             return $"<b>Шаттл в рейсе на Марс</b>\nВозвращение через {Mathf.CeilToInt(_flightRemainingTime)} сек.";
         }
+    }
+
+    private int GetRemainingCargoCount()
+    {
+        int remaining = 0;
+        foreach (KeyValuePair<string, int> pair in _requiredCargo)
+        {
+            _loadedCargo.TryGetValue(pair.Key, out int loaded);
+            remaining += Mathf.Max(0, pair.Value - loaded);
+        }
+        return remaining;
+    }
+
+    private string GetLoadingStatusText()
+    {
+        StringBuilder status = new StringBuilder("<b>Шаттл загружается</b>");
+        foreach (KeyValuePair<string, int> pair in _requiredCargo)
+        {
+            _loadedCargo.TryGetValue(pair.Key, out int loaded);
+            TradeProductConfig config = TradeManager.Instance?.GetConfig(pair.Key);
+            string displayName = config != null ? config.DisplayName : pair.Key;
+            status.Append($"\n{displayName}: {loaded}/{pair.Value} · осталось {Mathf.Max(0, pair.Value - loaded)}");
+        }
+        status.Append("\n<color=#FF9F0A>Нажмите на шаттл, чтобы отменить рейс</color>");
+        return status.ToString();
     }
 }

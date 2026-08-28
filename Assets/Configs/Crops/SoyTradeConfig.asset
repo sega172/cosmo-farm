@@ -14,10 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TradeProductConfig
   _productId: soy
   _displayName: "\u0421\u043E\u044F"
-  _baseSellPrice: 240
-  _seedBuyPrice: 90
+  _baseSellPrice: 85
+  _seedBuyPrice: 50
   _minDemand: 1
   _maxDemand: 4
-  _foodValue: 35
-  _developmentValue: 110
+  _foodValue: 28
+  _developmentValue: 5
   _developmentCap: 1500
+  _requiredDevelopmentPoints: 850

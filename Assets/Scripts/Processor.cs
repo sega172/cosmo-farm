@@ -126,8 +126,8 @@ public class Processor : MonoBehaviour, IEnergyConsumer, IBuildingContextActionP
         if (recipe == null || batches <= 0 || !CanQueue(recipe, batches)) return false;
         int inputAmount = recipe.InputAmount * batches;
         bool removed = recipe.InputType == ProcessingInputType.Crop
-            ? InventoryManager.Instance.RemoveCrops(recipe.CropId, inputAmount)
-            : InventoryManager.Instance.RemoveSeeds(recipe.CropId, inputAmount);
+            ? LogisticsNetwork.TryConsumeAvailable(LogisticsResourceType.Crop, recipe.CropId, inputAmount)
+            : LogisticsNetwork.TryConsumeAvailable(LogisticsResourceType.Seed, recipe.CropId, inputAmount);
         if (!removed) return false;
 
         _queue.Add(new ProcessorQueueEntry { recipeId = recipe.RecipeId, batches = batches });
@@ -225,8 +225,8 @@ public class Processor : MonoBehaviour, IEnergyConsumer, IBuildingContextActionP
     {
         if (recipe == null || InventoryManager.Instance == null) return 0;
         int amount = recipe.InputType == ProcessingInputType.Crop
-            ? InventoryManager.Instance.GetCropCount(recipe.CropId)
-            : InventoryManager.Instance.GetSeedCount(recipe.CropId);
+            ? LogisticsNetwork.GetConsumableAmount(LogisticsResourceType.Crop, recipe.CropId)
+            : LogisticsNetwork.GetConsumableAmount(LogisticsResourceType.Seed, recipe.CropId);
         return amount / recipe.InputAmount;
     }
 

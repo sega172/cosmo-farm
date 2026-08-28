@@ -19,10 +19,11 @@ public class DebugResetButton : MonoBehaviour
 
     public void ResetProgress()
     {
+        Scene activeScene = SceneManager.GetActiveScene();
+        if (!GameSessionReset.TryBegin(activeScene)) return;
+
         PlayerPrefs.DeleteAll();
         PlayerPrefs.Save();
-
-        Scene activeScene = SceneManager.GetActiveScene();
         SceneManager.LoadScene(activeScene.name);
     }
 }

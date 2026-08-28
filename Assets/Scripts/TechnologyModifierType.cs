@@ -7,5 +7,6 @@ public enum TechnologyModifierType
     EnergyConsumption,
     ProductionSpeed,
     RobotWorkSpeed,
-    ConstructionCost
+    ConstructionCost,
+    RobotCargoCapacity
 }

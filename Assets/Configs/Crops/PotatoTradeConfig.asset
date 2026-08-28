@@ -14,10 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TradeProductConfig
   _productId: potato
   _displayName: "\u041A\u0430\u0440\u0442\u043E\u0444\u0435\u043B\u044C"
-  _baseSellPrice: 45
-  _seedBuyPrice: 18
+  _baseSellPrice: 28
+  _seedBuyPrice: 14
   _minDemand: 3
   _maxDemand: 7
-  _foodValue: 18
-  _developmentValue: 35
+  _foodValue: 16
+  _developmentValue: 2
   _developmentCap: 300
+  _requiredDevelopmentPoints: 60

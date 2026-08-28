@@ -630,19 +630,22 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Robot
   _currentRole: 3
-  _moveSpeed: 4
+  _moveSpeed: 5
   _progressBar: {fileID: 7030304445188482547}
   _robotName: 
   _lineHeightOffset: 1.35
   _maxBattery: 100
   _currentBattery: 100
-  _moveBatteryDrainPerSec: 1.5
+  _moveBatteryDrainPerSec: 1
   _workBatteryDrainPerSec: 2.5
   _lowBatteryThresholdPercent: 0.3
+  _dischargedMoveSpeedMultiplier: 0.25
+  _baseCargoCapacity: 5
   _universalMaterial: {fileID: 2100000, guid: 9c50bce5779511241b2babe0420dd4af, type: 2}
   _engineerMaterial: {fileID: 2100000, guid: b05db3405c25dd94cac06db185d9d21e, type: 2}
   _farmerMaterial: {fileID: 2100000, guid: 9b960d65578658d468bcd296c5c066da, type: 2}
   _cleanerMaterial: {fileID: 2100000, guid: ea9b2946ef67c90458912c324d080758, type: 2}
+  _carrierMaterial: {fileID: 2100000, guid: be9bc2656ba7b52468ec8ef40917b352, type: 2}
   _headRenderer: {fileID: 1123062135896467750}
   _bodyRenderer: {fileID: 8544729330298046086}
 --- !u!1 &6373676296209879860

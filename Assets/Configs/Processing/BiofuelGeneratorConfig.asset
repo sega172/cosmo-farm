@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7170c91c945ca764582cb90991c398d2, type: 3}
   m_Name: BiofuelGeneratorConfig
   m_EditorClassIdentifier: Assembly-CSharp::BiofuelGeneratorConfig
-  _productionRate: 75
-  _fuelConsumptionPerSecond: 0.25
-  _tankCapacity: 50
+  _productionRate: 50
+  _fuelConsumptionPerSecond: 0.2
+  _tankCapacity: 30

@@ -1,14 +1,19 @@
 using UnityEngine;
 
-public class SolarPanel : MonoBehaviour, IEnergyProducer
+public class SolarPanel : MonoBehaviour, IEnergyProducer, IRobotChargingPoint
 {
     [SerializeField] private GeneratorConfig _config;
     [SerializeField] private ProgressBar _progressBar;
+    [SerializeField] private float _robotChargeSpeedPerSec = 5f;
+    [SerializeField] private Vector3 _chargingSlotOffset = new Vector3(0f, 0.1f, -1.8f);
 
     private float _dustLevel;
     private BuildingCondition _condition;
+    private Robot _chargingRobot;
 
     public float DustLevel => _dustLevel;
+    public bool IsChargingAvailable => IsProducing && ProductionRate > 0.01f;
+    public float ChargeSpeedPerSec => Mathf.Max(0.01f, _robotChargeSpeedPerSec);
 
     public float ProductionRate
     {
@@ -31,14 +36,6 @@ public class SolarPanel : MonoBehaviour, IEnergyProducer
         if (EnergyManager.Instance != null)
         {
             EnergyManager.Instance.RegisterProducer(this);
-        }
-    }
-
-    private void OnDisable()
-    {
-        if (EnergyManager.Instance != null)
-        {
-            EnergyManager.Instance.UnregisterProducer(this);
         }
     }
 
@@ -66,12 +63,17 @@ public class SolarPanel : MonoBehaviour, IEnergyProducer
             _progressBar.SetProgress(efficiency);
             _progressBar.SetColor(Color.Lerp(Color.red, Color.green, efficiency));
         }
+
+        ChargeRobot();
     }
 
-    public void Clean()
+    private void OnDisable()
     {
-        _dustLevel = 0f;
-        RobotManager.Instance?.NotifyTaskTargetsChanged();
+        ReleaseChargingRobot();
+        if (EnergyManager.Instance != null)
+        {
+            EnergyManager.Instance.UnregisterProducer(this);
+        }
     }
 
     private void OnMouseDown()
@@ -103,6 +105,37 @@ public class SolarPanel : MonoBehaviour, IEnergyProducer
         PlotTooltip.Instance?.Hide();
     }
 
+    public void Clean()
+    {
+        _dustLevel = 0f;
+        RobotManager.Instance?.NotifyTaskTargetsChanged();
+    }
+
+    public bool HasFreeSlot()
+    {
+        return _chargingRobot == null;
+    }
+
+    public bool TryReserveSlot(Robot robot, out int slotIndex, out Vector3 worldPosition)
+    {
+        slotIndex = 0;
+        worldPosition = transform.TransformPoint(_chargingSlotOffset);
+        if (robot == null || !IsChargingAvailable) return false;
+        if (_chargingRobot != null && _chargingRobot != robot) return false;
+        _chargingRobot = robot;
+        return true;
+    }
+
+    public void ReleaseSlot(Robot robot)
+    {
+        if (_chargingRobot == robot) _chargingRobot = null;
+    }
+
+    public bool IsSlotReservedBy(Robot robot)
+    {
+        return robot != null && _chargingRobot == robot;
+    }
+
     private string GetStatusText()
     {
         if (_config == null) return string.Empty;
@@ -116,7 +149,34 @@ public class SolarPanel : MonoBehaviour, IEnergyProducer
         string title = "<b>Солнечная панель</b>";
         string prodText = $"Выработка: {current:F1} ед/с ({percent:F0}%)";
         string dustText = $"<color=#{hexColor}>Загрязнение: {Mathf.RoundToInt(_dustLevel * 100f)}%</color>";
+        string chargeText = _chargingRobot != null
+            ? $"\nЗарядка робота: {_chargingRobot.RobotName} · {ChargeSpeedPerSec:F1} ед/с"
+            : $"\nЗарядный слот: свободен · {ChargeSpeedPerSec:F1} ед/с";
 
-        return $"{title}\n{prodText}\n{dustText}";
+        return $"{title}\n{prodText}\n{dustText}{chargeText}";
+    }
+
+    private void ChargeRobot()
+    {
+        if (_chargingRobot == null) return;
+        if (_chargingRobot.State == RobotState.Discharged)
+        {
+            _chargingRobot = null;
+            return;
+        }
+        if (_chargingRobot.State != RobotState.Charging || !IsChargingAvailable) return;
+
+        _chargingRobot.AddBattery(ChargeSpeedPerSec * Time.deltaTime);
+        if (_chargingRobot.CurrentBattery < _chargingRobot.MaxBattery) return;
+        _chargingRobot.CompleteCharging();
+        _chargingRobot = null;
+    }
+
+    private void ReleaseChargingRobot()
+    {
+        if (_chargingRobot == null) return;
+        Robot robot = _chargingRobot;
+        _chargingRobot = null;
+        if (robot.State == RobotState.Charging) robot.CancelTask();
     }
 }

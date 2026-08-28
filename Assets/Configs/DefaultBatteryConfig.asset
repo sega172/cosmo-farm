@@ -12,4 +12,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e607a5ac29ba3b24ca3be1a79ac31a1f, type: 3}
   m_Name: DefaultBatteryConfig
   m_EditorClassIdentifier: Assembly-CSharp::BatteryConfig
-  _capacity: 500
+  _capacity: 150

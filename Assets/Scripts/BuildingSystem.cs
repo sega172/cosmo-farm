@@ -26,6 +26,8 @@ public class BuildingSystem : MonoBehaviour
     private const string _researchStationTypeId = "research_station";
     private const string _processorTypeId = "processor";
     private const string _biofuelGeneratorTypeId = "biofuel_generator";
+    private const string _warehouseTypeId = "warehouse";
+    private const string _chargingStationTypeId = "charging_station";
 
     private readonly Dictionary<Vector2Int, GameObject> _occupiedCells = new Dictionary<Vector2Int, GameObject>();
     private readonly Dictionary<Vector2Int, GameObject> _platformSegments = new Dictionary<Vector2Int, GameObject>();
@@ -210,11 +212,13 @@ public class BuildingSystem : MonoBehaviour
         RegisterComponents(FindObjectsByType<ResearchStation>(FindObjectsInactive.Include, FindObjectsSortMode.None), _researchStationTypeId);
         RegisterComponents(FindObjectsByType<Processor>(FindObjectsInactive.Include, FindObjectsSortMode.None), _processorTypeId);
         RegisterComponents(FindObjectsByType<BiofuelGenerator>(FindObjectsInactive.Include, FindObjectsSortMode.None), _biofuelGeneratorTypeId);
+        RegisterComponents(FindObjectsByType<Warehouse>(FindObjectsInactive.Include, FindObjectsSortMode.None), _warehouseTypeId);
+        RegisterComponents(FindObjectsByType<RobotChargingStation>(FindObjectsInactive.Include, FindObjectsSortMode.None), _chargingStationTypeId);
     }
 
     public void SaveBuildings()
     {
-        if (_isRestoring) return;
+        if (_isRestoring || GameSessionReset.IsSaveBlockedFor(this)) return;
 
         BuildingSaveCollection collection = new BuildingSaveCollection
         {
@@ -467,6 +471,8 @@ public class BuildingSystem : MonoBehaviour
         if (building.GetComponent<ResearchStation>() != null) return _researchStationTypeId;
         if (building.GetComponent<Processor>() != null) return _processorTypeId;
         if (building.GetComponent<BiofuelGenerator>() != null) return _biofuelGeneratorTypeId;
+        if (building.GetComponent<Warehouse>() != null) return _warehouseTypeId;
+        if (building.GetComponent<RobotChargingStation>() != null) return _chargingStationTypeId;
         return string.Empty;
     }
 
@@ -725,6 +731,8 @@ public class BuildingSystem : MonoBehaviour
 
     private void SavePlatformSectors()
     {
+        if (GameSessionReset.IsSaveBlockedFor(this)) return;
+
         PlatformExpansionSaveData saveData = new PlatformExpansionSaveData();
         foreach (Vector2Int sector in _unlockedSectors)
         {
@@ -804,10 +812,11 @@ public class BuildingSystem : MonoBehaviour
     {
         ClearContent();
         _titleText.text = "СТРОИТЕЛЬСТВО · ВЫБЕРИТЕ КАТЕГОРИЮ";
-        CreateButton(_contentRoot, "ФЕРМЕРСТВО", () => SelectCategory(BuildingCategory.Farming), new Vector2(0.025f, 0.18f), new Vector2(0.245f, 0.82f));
-        CreateButton(_contentRoot, "ЭЛЕКТРОЭНЕРГИЯ", () => SelectCategory(BuildingCategory.Energy), new Vector2(0.265f, 0.18f), new Vector2(0.49f, 0.82f));
-        CreateButton(_contentRoot, "НАУКА", () => SelectCategory(BuildingCategory.Science), new Vector2(0.51f, 0.18f), new Vector2(0.725f, 0.82f));
-        CreateButton(_contentRoot, "ПЕРЕРАБОТКА", () => SelectCategory(BuildingCategory.Processing), new Vector2(0.745f, 0.18f), new Vector2(0.975f, 0.82f));
+        CreateButton(_contentRoot, "ФЕРМЕРСТВО", () => SelectCategory(BuildingCategory.Farming), new Vector2(0.015f, 0.18f), new Vector2(0.195f, 0.82f));
+        CreateButton(_contentRoot, "ЭЛЕКТРОЭНЕРГИЯ", () => SelectCategory(BuildingCategory.Energy), new Vector2(0.205f, 0.18f), new Vector2(0.395f, 0.82f));
+        CreateButton(_contentRoot, "НАУКА", () => SelectCategory(BuildingCategory.Science), new Vector2(0.405f, 0.18f), new Vector2(0.585f, 0.82f));
+        CreateButton(_contentRoot, "ПЕРЕРАБОТКА", () => SelectCategory(BuildingCategory.Processing), new Vector2(0.595f, 0.18f), new Vector2(0.785f, 0.82f));
+        CreateButton(_contentRoot, "ЛОГИСТИКА", () => SelectCategory(BuildingCategory.Logistics), new Vector2(0.795f, 0.18f), new Vector2(0.985f, 0.82f));
     }
 
     private void SelectCategory(BuildingCategory category)
@@ -831,6 +840,7 @@ public class BuildingSystem : MonoBehaviour
             BuildingCategory.Energy => "ЭЛЕКТРОЭНЕРГИЯ",
             BuildingCategory.Science => "НАУКА",
             BuildingCategory.Processing => "ПЕРЕРАБОТКА",
+            BuildingCategory.Logistics => "ЛОГИСТИКА",
             _ => "КАТЕГОРИЯ"
         };
         _titleText.text = $"СТРОИТЕЛЬСТВО · {categoryName}";
@@ -983,7 +993,8 @@ public class BuildingSystem : MonoBehaviour
         {
             if (behaviours[i] is Plot || behaviours[i] is SolarPanel || behaviours[i] is Battery
                 || behaviours[i] is ResearchStation || behaviours[i] is Processor
-                || behaviours[i] is BiofuelGenerator) behaviours[i].enabled = !previewMode;
+                || behaviours[i] is BiofuelGenerator || behaviours[i] is Warehouse
+                || behaviours[i] is RobotChargingStation) behaviours[i].enabled = !previewMode;
         }
         if (!previewMode) ClearPreviewColor(target);
     }

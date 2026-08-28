@@ -12,6 +12,7 @@ public class TradeProductConfig : ScriptableObject
     [SerializeField] private float _foodValue = 15f;
     [SerializeField] private float _developmentValue = 25f;
     [SerializeField] private float _developmentCap = 100f;
+    [SerializeField] private float _requiredDevelopmentPoints;
 
     public string ProductId => _productId;
     public string DisplayName => _displayName;
@@ -20,6 +21,8 @@ public class TradeProductConfig : ScriptableObject
     public int MinDemand => _minDemand;
     public int MaxDemand => _maxDemand;
     public float FoodValue => _foodValue;
+    public float NutritionValue => Mathf.Max(0.1f, _foodValue);
     public float DevelopmentValue => _developmentValue;
     public float DevelopmentCap => _developmentCap;
+    public float RequiredDevelopmentPoints => Mathf.Max(0f, _requiredDevelopmentPoints);
 }

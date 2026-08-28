@@ -154,7 +154,7 @@ public class RobotManager : MonoBehaviour
         for (int i = 0; i < _robots.Count; i++)
         {
             Robot robot = _robots[i];
-            if (robot == null || robot.State != RobotState.Idle || robot.IsDischarged) continue;
+            if (robot == null || robot.State != RobotState.Idle && robot.State != RobotState.Discharged) continue;
 
             RobotTask task = FindTaskForRobot(robot);
             if (task != null)
@@ -166,16 +166,58 @@ public class RobotManager : MonoBehaviour
 
     private RobotTask FindTaskForRobot(Robot robot)
     {
-        if (robot == null || robot.IsDischarged) return null;
+        if (robot == null) return null;
         RobotRole role = robot.CurrentRole;
+
+        if (robot.IsDischarged)
+        {
+            Component chargingPoint = FindBestChargingPoint(robot, out int slotIndex, out Vector3 slotPos);
+            return chargingPoint != null
+                ? new RobotTask(RobotTaskType.ChargeBattery, chargingPoint, slotPos, 0f)
+                : null;
+        }
 
         if (robot.IsLowBattery)
         {
-            RobotChargingStation station = FindBestChargingStation(robot, out int slotIndex, out Vector3 slotPos);
-            if (station != null)
+            Component chargingPoint = FindBestChargingPoint(robot, out int slotIndex, out Vector3 slotPos);
+            if (chargingPoint != null)
             {
-                return new RobotTask(RobotTaskType.ChargeBattery, station, slotPos, 0f);
+                return new RobotTask(RobotTaskType.ChargeBattery, chargingPoint, slotPos, 0f);
             }
+
+            return null;
+        }
+
+        bool canPerformLogistics = role == RobotRole.Carrier || role == RobotRole.Universal;
+        bool canSupplyPlots = canPerformLogistics || role == RobotRole.Farmer;
+        Shuttle shuttle = Shuttle.Instance;
+        if (canPerformLogistics && robot.HasFreeCargoSpace)
+        {
+            RobotTask shuttlePickupTask = FindPickupTask(robot, true);
+            if (shuttlePickupTask != null) return shuttlePickupTask;
+        }
+
+        if (canPerformLogistics && shuttle != null && shuttle.State == Shuttle.ShuttleState.Loading
+            && robot.HasCargoFor(shuttle))
+        {
+            RobotTask shuttleDeliveryTask = FindDeliveryTask(robot, shuttle);
+            if (shuttleDeliveryTask != null) return shuttleDeliveryTask;
+        }
+
+        if (canPerformLogistics && shuttle != null && shuttle.State == Shuttle.ShuttleState.Loading
+            && robot.HasCargo && !robot.HasFreeCargoSpace)
+        {
+            RobotTask capacityReleaseTask = FindDeliveryTask(robot, null);
+            if (capacityReleaseTask != null) return capacityReleaseTask;
+        }
+
+        if (canSupplyPlots)
+        {
+            RobotTask seedPickupTask = robot.HasFreeCargoSpace ? FindPlotSeedPickupTask(robot) : null;
+            if (seedPickupTask != null) return seedPickupTask;
+
+            RobotTask seedDeliveryTask = FindPlotSeedDeliveryTask(robot);
+            if (seedDeliveryTask != null) return seedDeliveryTask;
         }
 
         if (role == RobotRole.Engineer || role == RobotRole.Universal)
@@ -187,6 +229,17 @@ public class RobotManager : MonoBehaviour
                 {
                     return new RobotTask(RobotTaskType.RescueRobot, dischargedRobot, dischargedRobot.transform.position, 0.5f);
                 }
+            }
+        }
+
+        if (canPerformLogistics)
+        {
+            RobotTask pickupTask = robot.HasFreeCargoSpace ? FindPickupTask(robot, false) : null;
+            if (pickupTask != null) return pickupTask;
+            if (robot.HasCargo)
+            {
+                RobotTask deliveryTask = FindDeliveryTask(robot, null);
+                if (deliveryTask != null) return deliveryTask;
             }
         }
 
@@ -249,37 +302,243 @@ public class RobotManager : MonoBehaviour
         return null;
     }
 
-    private RobotChargingStation FindBestChargingStation(Robot robot, out int reservedSlotIndex, out Vector3 reservedSlotPos)
+    private RobotTask FindDeliveryTask(Robot robot, Component preferredDestination)
+    {
+        if (robot == null || !robot.HasCargo) return null;
+        Component destination = preferredDestination != null
+            ? preferredDestination
+            : robot.GetPreferredCargoDestination();
+        if (destination == null) destination = Warehouse.FindClosestWithSpace(robot.transform.position, 1);
+
+        Vector3 targetPosition = destination switch
+        {
+            Warehouse warehouse => warehouse.LogisticsPosition,
+            Shuttle shuttle => shuttle.LogisticsPosition,
+            Plot plot => plot.transform.position,
+            _ => robot.transform.position
+        };
+        return destination != null
+            ? new RobotTask(RobotTaskType.DeliverResource, destination, targetPosition, 0.35f,
+                resourceAmount: robot.CargoAmount)
+            : null;
+    }
+
+    private RobotTask FindPickupTask(Robot robot, bool shuttleOnly)
+    {
+        LogisticsResourceItem[] resources = FindObjectsByType<LogisticsResourceItem>(FindObjectsInactive.Exclude,
+            FindObjectsSortMode.None);
+        LogisticsResourceItem best = null;
+        Component bestDestination = null;
+        float bestDistance = float.MaxValue;
+
+        for (int i = 0; i < resources.Length; i++)
+        {
+            LogisticsResourceItem resource = resources[i];
+            if (resource == null || !resource.IsAvailable || resource.IsReserved) continue;
+
+            Component destination = resource.Destination;
+            if (shuttleOnly)
+            {
+                if (destination is not Shuttle shipmentShuttle || !shipmentShuttle.CanAcceptCargo(
+                    resource.ResourceType, resource.ResourceId, resource.Amount)) continue;
+            }
+            else
+            {
+                if (destination is Shuttle) continue;
+                if (destination is Plot assignedPlot && (resource.ResourceType != LogisticsResourceType.Seed
+                    || resource.ResourceId != assignedPlot.CropId)) destination = null;
+                if (destination == null && resource.StorageOwner != null
+                    && resource.ResourceType == LogisticsResourceType.Seed)
+                {
+                    destination = FindSeedDestination(resource.ResourceId, resource.transform.position);
+                }
+                if (resource.StorageOwner != null && destination == null) continue;
+                if (destination == null)
+                {
+                    destination = Warehouse.FindClosestWithSpace(resource.transform.position, resource.Amount);
+                }
+            }
+            if (destination == null) continue;
+
+            float distance = Vector3.SqrMagnitude(resource.transform.position - robot.transform.position);
+            if (distance >= bestDistance) continue;
+            bestDistance = distance;
+            best = resource;
+            bestDestination = destination;
+        }
+
+        if (best == null || !best.TryReserve(robot)) return null;
+        best.SetDestination(bestDestination);
+        List<LogisticsResourceItem> batch = new List<LogisticsResourceItem> { best };
+        int reservedAmount = best.Amount;
+        for (int i = 0; i < resources.Length && robot.CargoAmount + reservedAmount < robot.CargoCapacity; i++)
+        {
+            LogisticsResourceItem candidate = resources[i];
+            if (candidate == null || candidate == best || !candidate.IsAvailable || candidate.IsReserved) continue;
+            bool hadDestination = candidate.Destination != null;
+            bool sharesDestination = candidate.Destination == bestDestination;
+            if (!sharesDestination && candidate.Destination == null && bestDestination is Warehouse
+                && candidate.StorageOwner == null) sharesDestination = true;
+            if (!sharesDestination && candidate.Destination == null && bestDestination is Plot
+                && candidate.StorageOwner == best.StorageOwner
+                && candidate.ResourceType == best.ResourceType && candidate.ResourceId == best.ResourceId)
+            {
+                sharesDestination = true;
+            }
+            if (!sharesDestination || Vector3.SqrMagnitude(
+                candidate.transform.position - best.transform.position) > 4f) continue;
+            if (!hadDestination && bestDestination is Warehouse targetWarehouse
+                && targetWarehouse.AvailableReceivingCapacity < candidate.Amount) continue;
+            if (!hadDestination && bestDestination is Plot targetPlot && !targetPlot.CanAcceptResourceAmount(
+                candidate.ResourceType, candidate.ResourceId, candidate.Amount)) continue;
+            if (robot.CargoAmount + reservedAmount + candidate.Amount > robot.CargoCapacity) continue;
+            if (!candidate.TryReserve(robot)) continue;
+            candidate.SetDestination(bestDestination);
+            batch.Add(candidate);
+            reservedAmount += candidate.Amount;
+        }
+        return new RobotTask(RobotTaskType.PickupResource, best, best.transform.position, 0.3f,
+            best.ResourceType, best.ResourceId, reservedAmount, bestDestination, batch);
+    }
+
+    private RobotTask FindPlotSeedDeliveryTask(Robot robot)
+    {
+        if (robot == null || !robot.HasCargo) return null;
+        IReadOnlyList<LogisticsResourceItem> resources = robot.CarriedResources;
+        for (int i = 0; i < resources.Count; i++)
+        {
+            LogisticsResourceItem resource = resources[i];
+            if (resource == null || resource.ResourceType != LogisticsResourceType.Seed
+                || resource.Destination is Shuttle) continue;
+
+            Plot destination = ResolveSeedDestination(resource, robot.transform.position);
+            resource.SetDestination(destination);
+            if (destination != null) return FindDeliveryTask(robot, destination);
+        }
+
+        return null;
+    }
+
+    private RobotTask FindPlotSeedPickupTask(Robot robot)
+    {
+        LogisticsResourceItem[] resources = FindObjectsByType<LogisticsResourceItem>(FindObjectsInactive.Exclude,
+            FindObjectsSortMode.None);
+        LogisticsResourceItem best = null;
+        Plot bestDestination = null;
+        float bestDistance = float.MaxValue;
+
+        for (int i = 0; i < resources.Length; i++)
+        {
+            LogisticsResourceItem resource = resources[i];
+            if (resource == null || resource.ResourceType != LogisticsResourceType.Seed
+                || !resource.IsAvailable || resource.IsReserved || resource.Destination is Shuttle) continue;
+
+            Plot destination = ResolveSeedDestination(resource, resource.transform.position);
+            if (destination == null) continue;
+            float distance = Vector3.SqrMagnitude(resource.transform.position - robot.transform.position);
+            if (distance >= bestDistance) continue;
+            bestDistance = distance;
+            best = resource;
+            bestDestination = destination;
+        }
+
+        if (best == null || !best.TryReserve(robot)) return null;
+        best.SetDestination(bestDestination);
+        List<LogisticsResourceItem> batch = new List<LogisticsResourceItem> { best };
+        int reservedAmount = best.Amount;
+
+        for (int i = 0; i < resources.Length && robot.CargoAmount + reservedAmount < robot.CargoCapacity; i++)
+        {
+            LogisticsResourceItem candidate = resources[i];
+            if (candidate == null || candidate == best || candidate.ResourceType != LogisticsResourceType.Seed
+                || !candidate.IsAvailable || candidate.IsReserved || candidate.Destination is Shuttle) continue;
+            if (Vector3.SqrMagnitude(candidate.transform.position - best.transform.position) > 4f) continue;
+            if (robot.CargoAmount + reservedAmount + candidate.Amount > robot.CargoCapacity) continue;
+
+            Plot destination = ResolveSeedDestination(candidate, candidate.transform.position);
+            if (destination == null || !candidate.TryReserve(robot)) continue;
+            candidate.SetDestination(destination);
+            batch.Add(candidate);
+            reservedAmount += candidate.Amount;
+        }
+
+        return new RobotTask(RobotTaskType.PickupResource, best, best.transform.position, 0.3f,
+            best.ResourceType, best.ResourceId, reservedAmount, bestDestination, batch);
+    }
+
+    private Plot ResolveSeedDestination(LogisticsResourceItem resource, Vector3 position)
+    {
+        if (resource == null || resource.ResourceType != LogisticsResourceType.Seed) return null;
+        if (resource.Destination is Plot assignedPlot && assignedPlot.isActiveAndEnabled
+            && !assignedPlot.HasPendingReconfiguration
+            && assignedPlot.CropId == resource.ResourceId
+            && assignedPlot.SeedSupplyAmount <= assignedPlot.SeedBufferCapacity)
+        {
+            return assignedPlot;
+        }
+
+        return FindSeedDestination(resource.ResourceId, position);
+    }
+
+    private Plot FindSeedDestination(string cropId, Vector3 position)
+    {
+        Plot[] plots = FindObjectsByType<Plot>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        Plot best = null;
+        float bestSupplyRatio = float.MaxValue;
+        float bestDistance = float.MaxValue;
+        for (int i = 0; i < plots.Length; i++)
+        {
+            Plot plot = plots[i];
+            if (plot == null || !plot.CanAcceptResource(LogisticsResourceType.Seed, cropId)) continue;
+            float supplyRatio = plot.SeedSupplyRatio;
+            float distance = Vector3.SqrMagnitude(plot.transform.position - position);
+            if (supplyRatio > bestSupplyRatio || (Mathf.Approximately(supplyRatio, bestSupplyRatio)
+                && distance >= bestDistance)) continue;
+            bestSupplyRatio = supplyRatio;
+            bestDistance = distance;
+            best = plot;
+        }
+        return best;
+    }
+
+    private Component FindBestChargingPoint(Robot robot, out int reservedSlotIndex, out Vector3 reservedSlotPos)
     {
         reservedSlotIndex = -1;
         reservedSlotPos = Vector3.zero;
 
+        Component bestComponent = null;
+        IRobotChargingPoint bestPoint = null;
+        float minCompletionTime = float.MaxValue;
         RobotChargingStation[] stations = FindObjectsOfType<RobotChargingStation>();
-        RobotChargingStation bestStation = null;
-        float minDistance = float.MaxValue;
-
         for (int i = 0; i < stations.Length; i++)
         {
             RobotChargingStation station = stations[i];
-            if (station == null || !station.HasPower || !station.HasFreeSlot()) continue;
-
-            float dist = Vector3.Distance(robot.transform.position, station.transform.position);
-            if (dist < minDistance)
-            {
-                minDistance = dist;
-                bestStation = station;
-            }
+            TrySelectChargingPoint(robot, station, station, ref bestComponent, ref bestPoint, ref minCompletionTime);
         }
 
-        if (bestStation != null)
+        SolarPanel[] panels = FindObjectsOfType<SolarPanel>();
+        for (int i = 0; i < panels.Length; i++)
         {
-            if (bestStation.TryReserveSlot(robot, out reservedSlotIndex, out reservedSlotPos))
-            {
-                return bestStation;
-            }
+            SolarPanel panel = panels[i];
+            TrySelectChargingPoint(robot, panel, panel, ref bestComponent, ref bestPoint, ref minCompletionTime);
         }
 
-        return null;
+        if (bestPoint == null || !bestPoint.TryReserveSlot(robot, out reservedSlotIndex, out reservedSlotPos)) return null;
+        return bestComponent;
+    }
+
+    private void TrySelectChargingPoint(Robot robot, Component component, IRobotChargingPoint chargingPoint,
+        ref Component bestComponent, ref IRobotChargingPoint bestPoint, ref float minCompletionTime)
+    {
+        if (component == null || chargingPoint == null || !chargingPoint.IsChargingAvailable
+            || !chargingPoint.HasFreeSlot()) return;
+        float travelTime = Vector3.Distance(robot.transform.position, component.transform.position) / robot.MoveSpeed;
+        float chargeTime = (robot.MaxBattery - robot.CurrentBattery) / chargingPoint.ChargeSpeedPerSec;
+        float completionTime = travelTime + chargeTime;
+        if (completionTime >= minCompletionTime) return;
+        minCompletionTime = completionTime;
+        bestComponent = component;
+        bestPoint = chargingPoint;
     }
 
     private Robot FindDischargedRobot()
@@ -397,7 +656,7 @@ public class RobotManager : MonoBehaviour
 
     private void SaveRobots()
     {
-        if (_isLoadingSave) return;
+        if (_isLoadingSave || GameSessionReset.IsSaveBlockedFor(this)) return;
 
         PlayerPrefs.SetInt("Robots_Count", _robots.Count);
         for (int i = 0; i < _robots.Count; i++)

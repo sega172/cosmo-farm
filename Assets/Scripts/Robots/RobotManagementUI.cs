@@ -18,6 +18,7 @@ public class RobotManagementUI : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _cleanerCountText;
     [SerializeField] private TextMeshProUGUI _farmerCountText;
     [SerializeField] private TextMeshProUGUI _engineerCountText;
+    [SerializeField] private TextMeshProUGUI _carrierCountText;
 
     [SerializeField] private Button _cleanerMinusButton;
     [SerializeField] private Button _cleanerPlusButton;
@@ -25,6 +26,8 @@ public class RobotManagementUI : MonoBehaviour
     [SerializeField] private Button _farmerPlusButton;
     [SerializeField] private Button _engineerMinusButton;
     [SerializeField] private Button _engineerPlusButton;
+    [SerializeField] private Button _carrierMinusButton;
+    [SerializeField] private Button _carrierPlusButton;
 
     private bool _isSubscribed;
 
@@ -93,7 +96,8 @@ public class RobotManagementUI : MonoBehaviour
             { RobotRole.Universal, 0 },
             { RobotRole.Cleaner, 0 },
             { RobotRole.Farmer, 0 },
-            { RobotRole.Engineer, 0 }
+            { RobotRole.Engineer, 0 },
+            { RobotRole.Carrier, 0 }
         };
 
         for (int i = 0; i < robots.Count; i++)
@@ -108,6 +112,7 @@ public class RobotManagementUI : MonoBehaviour
         if (_cleanerCountText != null) _cleanerCountText.text = counts[RobotRole.Cleaner].ToString();
         if (_farmerCountText != null) _farmerCountText.text = counts[RobotRole.Farmer].ToString();
         if (_engineerCountText != null) _engineerCountText.text = counts[RobotRole.Engineer].ToString();
+        if (_carrierCountText != null) _carrierCountText.text = counts[RobotRole.Carrier].ToString();
 
         int cost = RobotManager.Instance.GetNextRobotCost();
         int money = InventoryManager.Instance != null ? InventoryManager.Instance.GetMoney() : 0;
@@ -205,6 +210,9 @@ public class RobotManagementUI : MonoBehaviour
 
         if (_engineerMinusButton != null) _engineerMinusButton.onClick.AddListener(() => MoveRoleToUniversal(RobotRole.Engineer));
         if (_engineerPlusButton != null) _engineerPlusButton.onClick.AddListener(() => MoveUniversalToRole(RobotRole.Engineer));
+
+        if (_carrierMinusButton != null) _carrierMinusButton.onClick.AddListener(() => MoveRoleToUniversal(RobotRole.Carrier));
+        if (_carrierPlusButton != null) _carrierPlusButton.onClick.AddListener(() => MoveUniversalToRole(RobotRole.Carrier));
     }
 
     private void Subscribe()

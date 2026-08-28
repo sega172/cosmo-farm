@@ -14,10 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TradeProductConfig
   _productId: wheat
   _displayName: "\u041F\u0448\u0435\u043D\u0438\u0446\u0430"
-  _baseSellPrice: 140
-  _seedBuyPrice: 55
+  _baseSellPrice: 60
+  _seedBuyPrice: 34
   _minDemand: 2
   _maxDemand: 5
-  _foodValue: 28
-  _developmentValue: 75
+  _foodValue: 23
+  _developmentValue: 4
   _developmentCap: 1000
+  _requiredDevelopmentPoints: 500

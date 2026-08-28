@@ -11,8 +11,6 @@ public class TradeUI : MonoBehaviour
         public TextMeshProUGUI InfoText;
     }
 
-    public static TradeUI Instance { get; private set; }
-
     [SerializeField] private GameObject _panelRoot;
 
     private readonly Dictionary<string, int> _sellCart = new Dictionary<string, int>();
@@ -25,6 +23,8 @@ public class TradeUI : MonoBehaviour
     private Button _okButton;
     private bool _isBuilt;
     private bool _isSubscribed;
+
+    public static TradeUI Instance { get; private set; }
 
     private void Awake()
     {
@@ -39,6 +39,7 @@ public class TradeUI : MonoBehaviour
     private void OnEnable()
     {
         Subscribe();
+        Warehouse.StorageChanged += RefreshUI;
     }
 
     private void Start()
@@ -48,6 +49,7 @@ public class TradeUI : MonoBehaviour
 
     private void OnDisable()
     {
+        Warehouse.StorageChanged -= RefreshUI;
         Unsubscribe();
     }
 
@@ -163,8 +165,8 @@ public class TradeUI : MonoBehaviour
             rowIndex++;
         }
 
-        _balanceText = CreateText(_panelRoot.transform, string.Empty, 18, TextAlignmentOptions.Left, new Vector2(0.04f, 0.105f), new Vector2(0.30f, 0.18f));
-        _purchaseTotalText = CreateText(_panelRoot.transform, string.Empty, 17, TextAlignmentOptions.Center, new Vector2(0.30f, 0.105f), new Vector2(0.68f, 0.18f));
+        _balanceText = CreateText(_panelRoot.transform, string.Empty, 15, TextAlignmentOptions.Left, new Vector2(0.04f, 0.105f), new Vector2(0.27f, 0.18f));
+        _purchaseTotalText = CreateText(_panelRoot.transform, string.Empty, 15, TextAlignmentOptions.Center, new Vector2(0.27f, 0.105f), new Vector2(0.68f, 0.18f));
         CreateButton(_panelRoot.transform, "ОЧИСТИТЬ", ClearCart, new Vector2(0.69f, 0.105f), new Vector2(0.84f, 0.18f));
         _okButton = CreateButton(_panelRoot.transform, "OK", OnConfirmClicked, new Vector2(0.855f, 0.105f), new Vector2(0.96f, 0.18f));
     }
@@ -204,7 +206,8 @@ public class TradeUI : MonoBehaviour
     {
         TradeProductConfig config = TradeManager.Instance?.GetConfig(productId);
         if (config == null || InventoryManager.Instance == null) return 0;
-        if (isSell) return Mathf.Min(InventoryManager.Instance.GetCropCount(productId), TradeManager.Instance.GetDemand(productId));
+        if (isSell) return TradeManager.Instance.GetAvailableCropCount(productId);
+        if (!TradeManager.Instance.IsProductUnlocked(productId)) return 0;
         int availableMoney = Mathf.Max(0, InventoryManager.Instance.GetMoney() - GetPurchaseTotal(productId));
         return config.SeedBuyPrice > 0 ? availableMoney / config.SeedBuyPrice : 999;
     }
@@ -237,14 +240,22 @@ public class TradeUI : MonoBehaviour
             buyCount = Mathf.Clamp(buyCount, 0, GetMaxCount(config.ProductId, false));
             _sellCart[config.ProductId] = sellCount;
             _buyCart[config.ProductId] = buyCount;
-            totalRevenue += sellCount * config.BaseSellPrice;
+            totalRevenue += TradeManager.Instance.CalculateSaleRevenue(config.ProductId, sellCount);
             hasItems |= sellCount > 0 || buyCount > 0;
 
             ProductRow sellRow = _sellRows[config.ProductId];
-            sellRow.InfoText.text = $"<b>{config.DisplayName}</b> · {InventoryManager.Instance.GetCropCount(config.ProductId)} шт. · спрос {TradeManager.Instance.GetDemand(config.ProductId)} · +{config.BaseSellPrice}";
+            float saturation = MarsColonyManager.Instance != null
+                ? MarsColonyManager.Instance.GetNutritionSaturation(config.ProductId) * 100f
+                : 100f;
+            sellRow.InfoText.text = $"<b>{config.DisplayName}</b> · {config.NutritionValue:F0} пит · "
+                + $"{TradeManager.Instance.GetAvailableCropCount(config.ProductId)} шт · "
+                + $"{TradeManager.Instance.GetSellUnitPrice(config.ProductId)} мон · "
+                + $"{TradeManager.Instance.GetMarketStatusText(config.ProductId)} {saturation:F0}%";
             sellRow.CountInput.SetTextWithoutNotify(sellCount.ToString());
             ProductRow buyRow = _buyRows[config.ProductId];
-            buyRow.InfoText.text = $"<b>{config.DisplayName}</b> · {config.SeedBuyPrice} мон./шт.";
+            buyRow.InfoText.text = TradeManager.Instance.IsProductUnlocked(config.ProductId)
+                ? $"<b>{config.DisplayName}</b> · {config.SeedBuyPrice} мон./шт."
+                : $"<b>{config.DisplayName}</b> · откроется при {config.RequiredDevelopmentPoints:F0} развития";
             buyRow.CountInput.SetTextWithoutNotify(buyCount.ToString());
         }
         int totalPurchase = GetPurchaseTotal();

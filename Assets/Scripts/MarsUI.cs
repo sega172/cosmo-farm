@@ -9,6 +9,7 @@ public class MarsUI : MonoBehaviour
 
     private TextMeshProUGUI _statusText;
     private TextMeshProUGUI _populationValueText;
+    private TextMeshProUGUI _populationDetailsText;
     private TextMeshProUGUI _foodValueText;
     private TextMeshProUGUI _basicFoodValueText;
     private TextMeshProUGUI _developmentTitleText;
@@ -16,7 +17,6 @@ public class MarsUI : MonoBehaviour
     private TextMeshProUGUI _developmentHintText;
     private TextMeshProUGUI _tradeValueText;
     private Image _foodFill;
-    private Image _basicFoodFill;
     private Image _developmentFill;
     private TMP_FontAsset _uiFont;
     private bool _isBuilt;
@@ -119,17 +119,24 @@ public class MarsUI : MonoBehaviour
 
         RectTransform populationCard = CreatePanel(_panelRoot.transform, "Population", new Color(0.07f, 0.10f, 0.15f, 1f),
             new Vector2(0.035f, 0.625f), new Vector2(0.965f, 0.725f));
-        CreateMetricText(populationCard, "НАСЕЛЕНИЕ", "Численность жителей колонии. Растёт при стабильном снабжении.", out _populationValueText);
+        CreateText(populationCard, "НАСЕЛЕНИЕ", 16f, TextAlignmentOptions.Left,
+            new Vector2(0.025f, 0.56f), new Vector2(0.55f, 0.92f), false, new Color(0.83f, 0.89f, 0.94f));
+        _populationValueText = CreateText(populationCard, string.Empty, 19f, TextAlignmentOptions.Right,
+            new Vector2(0.50f, 0.55f), new Vector2(0.975f, 0.94f), false, Color.white);
+        _populationDetailsText = CreateText(populationCard, string.Empty, 12.5f, TextAlignmentOptions.Left,
+            new Vector2(0.025f, 0.06f), new Vector2(0.975f, 0.57f), true, new Color(0.58f, 0.67f, 0.74f));
 
         RectTransform foodCard = CreatePanel(_panelRoot.transform, "Food", new Color(0.06f, 0.09f, 0.14f, 1f),
             new Vector2(0.035f, 0.475f), new Vector2(0.965f, 0.605f));
-        CreateMetricText(foodCard, "ОБЩЕЕ ПРОДОВОЛЬСТВИЕ", "Определяет рост населения и защищает колонию от голода.", out _foodValueText);
+        CreateMetricText(foodCard, "ЗАПАС ПИТАТЕЛЬНОСТИ", "Оценка времени, на которое обеспечен текущий рацион.", out _foodValueText);
         _foodFill = CreateProgressBar(foodCard, new Vector2(0.025f, 0.10f), new Vector2(0.975f, 0.22f), new Color(0.24f, 0.82f, 0.48f));
 
         RectTransform basicFoodCard = CreatePanel(_panelRoot.transform, "BasicFood", new Color(0.07f, 0.10f, 0.15f, 1f),
             new Vector2(0.035f, 0.325f), new Vector2(0.965f, 0.455f));
-        CreateMetricText(basicFoodCard, "БАЗОВОЕ ПИТАНИЕ · РЕДИС", "При полном истощении развитие колонии останавливается.", out _basicFoodValueText);
-        _basicFoodFill = CreateProgressBar(basicFoodCard, new Vector2(0.025f, 0.10f), new Vector2(0.975f, 0.22f), new Color(0.95f, 0.55f, 0.25f));
+        CreateText(basicFoodCard, "НАСЫЩЕНИЕ ПО ОВОЩАМ", 15f, TextAlignmentOptions.Left,
+            new Vector2(0.025f, 0.64f), new Vector2(0.975f, 0.94f), false, new Color(0.83f, 0.89f, 0.94f));
+        _basicFoodValueText = CreateText(basicFoodCard, string.Empty, 13f, TextAlignmentOptions.Left,
+            new Vector2(0.025f, 0.12f), new Vector2(0.975f, 0.65f), true, Color.white);
 
         RectTransform developmentCard = CreatePanel(_panelRoot.transform, "Development", new Color(0.06f, 0.09f, 0.14f, 1f),
             new Vector2(0.035f, 0.145f), new Vector2(0.965f, 0.305f));
@@ -172,20 +179,24 @@ public class MarsUI : MonoBehaviour
 
         MarsColonyManager manager = MarsColonyManager.Instance;
         float foodRatio = Mathf.Clamp01(manager.FoodSupply / 100f);
-        float basicFoodRatio = Mathf.Clamp01(manager.BasicFoodSupply / 100f);
         float developmentRatio = Mathf.Clamp01(manager.GetLevelProgressRatio());
 
         _statusText.text = RemoveStatusIcon(manager.GetColonyStatusText());
-        _populationValueText.text = $"<b>{Mathf.RoundToInt(manager.Population)}</b> чел.";
-        _foodValueText.text = $"<b>{Mathf.RoundToInt(manager.FoodSupply)}%</b>";
-        _basicFoodValueText.text = $"<b>{Mathf.RoundToInt(manager.BasicFoodSupply)}%</b>";
+        _populationValueText.text = $"<b>{Mathf.RoundToInt(manager.Population)}</b> чел. · голодают {manager.HungryColonistCount}";
+        _populationDetailsText.text = $"Рожд.: {manager.TotalBirths} · до следующего: {manager.BirthProgressRatio * 100f:F0}%"
+            + $" · сытых взрослых: {manager.SatisfiedAdultCount}\nУмерли: старость {manager.DeathsFromOldAge}"
+            + $" · голод {manager.DeathsFromHunger} · ближайшая старость: {manager.MinutesUntilNextOldAgeDeath:F1} мин.";
+        _foodValueText.text = $"<b>{manager.GetFoodMinutesRemaining():F1} мин.</b>";
+        _basicFoodValueText.text = manager.GetNutritionSummaryText();
         _developmentTitleText.text = $"УРОВЕНЬ {manager.GetLevel()} · {manager.GetLevelTitle().ToUpperInvariant()}";
         _developmentValueText.text = $"<b>{manager.DevelopmentPoints:F0} / {manager.DevelopmentCap:F0}</b>";
-        _developmentHintText.text = manager.GetDevelopmentRequirementText();
-        _tradeValueText.text = $"<b>x{manager.GetDemandMultiplier():F1}</b> к объёму сделок";
+        _developmentHintText.text = string.IsNullOrEmpty(manager.LastEventText)
+            ? manager.GetDevelopmentRequirementText()
+            : $"{manager.GetDevelopmentRequirementText()} · {manager.LastEventText}";
+        float marketMultiplier = TradeManager.Instance != null ? TradeManager.Instance.GetAveragePriceMultiplier() : 1f;
+        _tradeValueText.text = $"<b>x{marketMultiplier:F1}</b> средняя цена";
 
         SetProgress(_foodFill, foodRatio);
-        SetProgress(_basicFoodFill, basicFoodRatio);
         SetProgress(_developmentFill, developmentRatio, false);
     }
 

@@ -12,5 +12,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e39db85b64107354da2286184994801c, type: 3}
   m_Name: DefaultGeneratorConfig
   m_EditorClassIdentifier: Assembly-CSharp::GeneratorConfig
-  _productionRate: 15
-  _dustAccumulationRate: 0.02
+  _productionRate: 14
+  _dustAccumulationRate: 0.003

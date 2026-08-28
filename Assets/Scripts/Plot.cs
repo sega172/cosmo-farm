@@ -3,15 +3,19 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvider, IBuildingStatePersistence
+public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvider, IBuildingStatePersistence,
+    IBuildingLogisticsEndpoint
 {
     public enum PlotState { Empty, Growing, Ready }
 
     [SerializeField] private PlotConfig _config;
     [SerializeField] private List<PlotConfig> _availableConfigs = new List<PlotConfig>();
     [SerializeField] private Transform _plantSpawnPoint;
+    [SerializeField] private Transform _harvestSpawnPoint;
     [SerializeField] private ProgressBar _progressBar;
     [SerializeField] private float _reconfigurationDuration = 4f;
+    [SerializeField] private int _seedBufferCapacity = 5;
+    [SerializeField] private float _robotInteractionRadius = 1f;
 
     private PlotConfig _pendingConfig;
     private PlotState _state = PlotState.Empty;
@@ -22,6 +26,7 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
     private bool _isReconfiguring;
     private string _lastHarvestInfo = string.Empty;
     private BuildingCondition _condition;
+    private int _storedSeeds;
 
     public float ConsumptionRate => _config != null ? _config.EnergyConsumptionRate : 0f;
     public bool IsConsuming => _state == PlotState.Growing;
@@ -34,12 +39,33 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
         && (_condition == null || _condition.CanOperate)
         && _config != null
         && _config.PlantPrefab != null
-        && InventoryManager.Instance != null
-        && InventoryManager.Instance.GetSeedCount(_config.CropId) > 0;
+        && _storedSeeds > 0;
     public bool HasPendingReconfiguration => _isReconfiguring && _pendingConfig != null;
     public string PendingCropDisplayName => _pendingConfig != null ? _pendingConfig.CropDisplayName : string.Empty;
     public float ReconfigurationDuration => Mathf.Max(0.5f, _reconfigurationDuration);
     public string PersistenceKey => "plot";
+    public Vector3 LogisticsPosition => transform.position;
+    public int SeedBufferCapacity => Mathf.Max(1, _seedBufferCapacity);
+    public int StoredSeedAmount => Mathf.Max(0, _storedSeeds);
+    public int SeedSupplyAmount
+    {
+        get
+        {
+            int incoming = 0;
+            LogisticsResourceItem[] items = FindObjectsByType<LogisticsResourceItem>(FindObjectsInactive.Exclude,
+                FindObjectsSortMode.None);
+            for (int i = 0; i < items.Length; i++)
+            {
+                LogisticsResourceItem item = items[i];
+                if (item != null && item.Destination == this && item.ResourceType == LogisticsResourceType.Seed
+                    && item.ResourceId == CropId) incoming += item.Amount;
+            }
+            return StoredSeedAmount + incoming;
+        }
+    }
+    public float SeedSupplyRatio => Mathf.Clamp01(SeedSupplyAmount / (float)SeedBufferCapacity);
+    public int AvailableSeedCapacity => Mathf.Max(0, SeedBufferCapacity - SeedSupplyAmount);
+    public float RobotInteractionRadius => Mathf.Max(0.1f, _robotInteractionRadius);
 
     private void OnEnable()
     {
@@ -52,6 +78,7 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
     private void Start()
     {
         _condition = GetComponent<BuildingCondition>();
+        EnsureHarvestSpawnPoint();
         if (_progressBar != null)
         {
             _progressBar.SetColor(new Color(0.2f, 0.9f, 0.2f));
@@ -66,21 +93,6 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
         if (EnergyManager.Instance != null)
         {
             EnergyManager.Instance.UnregisterConsumer(this);
-        }
-    }
-
-    private void OnMouseDown()
-    {
-        if (UIInputBlocker.IsPointerOverUI()) return;
-
-        switch (_state)
-        {
-            case PlotState.Empty:
-                TryPlant();
-                break;
-            case PlotState.Ready:
-                TryHarvest();
-                break;
         }
     }
 
@@ -130,15 +142,46 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
         return _state == PlotState.Empty;
     }
 
+    public bool CanAcceptResource(LogisticsResourceType resourceType, string resourceId)
+    {
+        return CanAcceptResourceAmount(resourceType, resourceId, 1);
+    }
+
+    public bool CanProvideResource(LogisticsResourceType resourceType, string resourceId)
+    {
+        return false;
+    }
+
+    public bool TryStoreSeed(LogisticsResourceType resourceType, string resourceId, int amount)
+    {
+        if (amount <= 0 || _isReconfiguring || resourceType != LogisticsResourceType.Seed || resourceId != CropId
+            || _storedSeeds + amount > Mathf.Max(1, _seedBufferCapacity)) return false;
+        _storedSeeds += amount;
+        SaveBuildingState();
+        RobotManager.Instance?.NotifyTaskTargetsChanged();
+        return true;
+    }
+
+    public bool CanAcceptResourceAmount(LogisticsResourceType resourceType, string resourceId, int amount)
+    {
+        return amount > 0 && !_isReconfiguring && resourceType == LogisticsResourceType.Seed && resourceId == CropId
+            && AvailableSeedCapacity >= amount;
+    }
+
     public bool RequestReconfiguration(PlotConfig config)
     {
-        if (config == null || _state != PlotState.Empty || _isReconfiguring || config == _config) return false;
+        if (config == null || config == _config || config == _pendingConfig) return false;
+        if (TradeManager.Instance != null && !TradeManager.Instance.IsProductUnlocked(config.CropId)) return false;
 
+        CancelCurrentCrop();
         _pendingConfig = config;
         _isReconfiguring = true;
+        ReleaseIncomingSeeds();
+        DropStoredSeeds();
         _lastHarvestInfo = string.Empty;
         SaveBuildingState();
         PlotTooltip.Instance?.Show($"Заказана перестройка под культуру: {config.CropDisplayName}");
+        RobotManager.Instance?.NotifyTaskTargetsChanged();
         return true;
     }
 
@@ -167,8 +210,12 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
 
             bool isCurrent = candidate == _config;
             bool isPending = candidate == _pendingConfig;
-            bool interactable = _state == PlotState.Empty && !_isReconfiguring && !isCurrent;
-            string label = isPending
+            bool isUnlocked = TradeManager.Instance == null || TradeManager.Instance.IsProductUnlocked(candidate.CropId);
+            bool interactable = !isCurrent && !isPending && isUnlocked;
+            TradeProductConfig tradeConfig = TradeManager.Instance?.GetConfig(candidate.CropId);
+            string label = !isUnlocked && tradeConfig != null
+                ? $"ЗАКРЫТО: {candidate.CropDisplayName.ToUpperInvariant()} · {tradeConfig.RequiredDevelopmentPoints:F0} РАЗВИТИЯ"
+                : isPending
                 ? $"ОЖИДАЕТ ИНЖЕНЕРА: {candidate.CropDisplayName.ToUpperInvariant()}"
                 : isCurrent
                     ? $"ТЕКУЩАЯ: {candidate.CropDisplayName.ToUpperInvariant()}"
@@ -184,7 +231,8 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
         {
             currentCropId = _config != null ? _config.CropId : string.Empty,
             pendingCropId = _pendingConfig != null ? _pendingConfig.CropId : string.Empty,
-            isReconfiguring = _isReconfiguring
+            isReconfiguring = _isReconfiguring,
+            storedSeeds = _storedSeeds
         };
         return JsonUtility.ToJson(state);
     }
@@ -198,6 +246,8 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
         if (restoredConfig != null) _config = restoredConfig;
         _pendingConfig = FindConfig(state.pendingCropId);
         _isReconfiguring = state.isReconfiguring && _pendingConfig != null && _pendingConfig != _config;
+        _storedSeeds = Mathf.Clamp(state.storedSeeds, 0, Mathf.Max(1, _seedBufferCapacity));
+        if (_isReconfiguring) DropStoredSeeds();
         ApplyPlotAppearance();
     }
 
@@ -205,11 +255,9 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
     {
         if (_config == null || _config.PlantPrefab == null || _isReconfiguring) return;
 
-        if (InventoryManager.Instance != null && !InventoryManager.Instance.RemoveSeeds(_config.CropId, 1))
-        {
-            PlotTooltip.Instance?.Show("⚠️ Нет семян для посадки!");
-            return;
-        }
+        if (_storedSeeds <= 0) return;
+        _storedSeeds--;
+        SaveBuildingState();
 
         _state = PlotState.Growing;
         _growthTimeElapsed = 0f;
@@ -246,13 +294,26 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
         curveValue = Mathf.Clamp01(curveValue);
         int seedsDropped = Mathf.RoundToInt(Mathf.Lerp(_config.MinSeeds, _config.MaxSeeds, curveValue));
 
-        if (InventoryManager.Instance != null)
+        EnsureHarvestSpawnPoint();
+        for (int i = 0; i < _config.HarvestAmount; i++)
         {
-            InventoryManager.Instance.AddCrops(_config.CropId, _config.HarvestAmount);
-            InventoryManager.Instance.AddSeeds(_config.CropId, seedsDropped);
+            int column = i % 3;
+            int row = i / 3;
+            Vector3 offset = new Vector3((column - 1) * 0.7f, 0.15f, row * 0.7f);
+            LogisticsResourceItem.Spawn(LogisticsResourceType.Crop, _config.CropId, 1,
+                _harvestSpawnPoint.position + offset);
         }
 
-        _lastHarvestInfo = $"+{_config.HarvestAmount} {_config.CropDisplayName}, +{seedsDropped} семян";
+        for (int i = 0; i < seedsDropped; i++)
+        {
+            int column = i % 3;
+            int row = i / 3;
+            Vector3 offset = new Vector3((column - 1) * 0.55f, 0.48f, row * 0.55f + 0.75f);
+            LogisticsResourceItem.Spawn(LogisticsResourceType.Seed, _config.CropId, 1,
+                _harvestSpawnPoint.position + offset);
+        }
+
+        _lastHarvestInfo = $"урожай ожидает носильщика: {_config.HarvestAmount}, семян: +{seedsDropped}";
 
         if (_progressBar != null)
         {
@@ -327,6 +388,72 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
         return null;
     }
 
+    private void EnsureHarvestSpawnPoint()
+    {
+        if (_harvestSpawnPoint != null) return;
+        Transform existing = transform.Find("HarvestPoint");
+        if (existing != null)
+        {
+            _harvestSpawnPoint = existing;
+            return;
+        }
+
+        GameObject point = new GameObject("HarvestPoint");
+        point.transform.SetParent(transform, false);
+        point.transform.localPosition = new Vector3(2.4f, 0.65f, 0f);
+        _harvestSpawnPoint = point.transform;
+    }
+
+    private void CancelCurrentCrop()
+    {
+        if (_growthCoroutine != null)
+        {
+            StopCoroutine(_growthCoroutine);
+            _growthCoroutine = null;
+        }
+        if (_currentPlant != null)
+        {
+            if (Application.isPlaying) Destroy(_currentPlant);
+            else DestroyImmediate(_currentPlant);
+            _currentPlant = null;
+        }
+
+        _state = PlotState.Empty;
+        _growthTimeElapsed = 0f;
+        if (_progressBar != null) _progressBar.SetVisible(false);
+        if (EnergyManager.Instance != null) EnergyManager.Instance.UnregisterConsumer(this);
+    }
+
+    private void DropStoredSeeds()
+    {
+        if (_storedSeeds <= 0 || _config == null) return;
+        EnsureHarvestSpawnPoint();
+        int seedsToDrop = _storedSeeds;
+        _storedSeeds = 0;
+        for (int i = 0; i < seedsToDrop; i++)
+        {
+            int column = i % 3;
+            int row = i / 3;
+            Vector3 offset = new Vector3((column - 1) * 0.55f, 0.35f, row * 0.55f + 0.75f);
+            LogisticsResourceItem.Spawn(LogisticsResourceType.Seed, _config.CropId, 1,
+                _harvestSpawnPoint.position + offset, null, false);
+        }
+    }
+
+    private void ReleaseIncomingSeeds()
+    {
+        LogisticsResourceItem[] items = FindObjectsByType<LogisticsResourceItem>(FindObjectsInactive.Exclude,
+            FindObjectsSortMode.None);
+        for (int i = 0; i < items.Length; i++)
+        {
+            LogisticsResourceItem item = items[i];
+            if (item != null && item.Destination == this && item.ResourceType == LogisticsResourceType.Seed)
+            {
+                item.SetDestination(null);
+            }
+        }
+    }
+
     private void ApplyPlotAppearance()
     {
         if (_config == null) return;
@@ -358,8 +485,8 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
         return _state switch
         {
             PlotState.Empty => !string.IsNullOrEmpty(_lastHarvestInfo)
-                ? $"{_config.CropDisplayName}: пусто ({_lastHarvestInfo})"
-                : $"{_config.CropDisplayName}: пусто",
+                ? $"{_config.CropDisplayName}: пусто ({_lastHarvestInfo}) · семена {_storedSeeds}/{_seedBufferCapacity}"
+                : $"{_config.CropDisplayName}: пусто · семена {_storedSeeds}/{_seedBufferCapacity}",
             PlotState.Growing => _hasPower
                 ? $"Растёт: {Mathf.CeilToInt(targetDuration - _growthTimeElapsed)} сек"
                 : "⚠️ Нет питания! Рост остановлен.",
@@ -374,5 +501,6 @@ public class Plot : MonoBehaviour, IEnergyConsumer, IBuildingContextActionProvid
         public string currentCropId;
         public string pendingCropId;
         public bool isReconfiguring;
+        public int storedSeeds;
     }
 }

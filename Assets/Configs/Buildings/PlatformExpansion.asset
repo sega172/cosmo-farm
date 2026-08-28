@@ -12,5 +12,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4943fe976ffd63f458bfc87ca964cde6, type: 3}
   m_Name: PlatformExpansion
   m_EditorClassIdentifier: Assembly-CSharp::PlatformExpansionConfig
-  _baseSectorCost: 1500
-  _costGrowthMultiplier: 1.75
+  _baseSectorCost: 1400
+  _costGrowthMultiplier: 1.6

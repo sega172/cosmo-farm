@@ -23,6 +23,7 @@ public struct TradeOrderLine
 public class TradeFlightOrder
 {
     public List<TradeOrderLine> Lines = new List<TradeOrderLine>();
+    public int SeedCost;
     public int TotalRewardMoney
     {
         get
@@ -48,18 +49,37 @@ public class TradeManager : MonoBehaviour
 {
     public event Action OnTradeDataChanged;
 
-    public static TradeManager Instance { get; private set; }
-
     [SerializeField] private List<TradeProductConfig> _products = new List<TradeProductConfig>();
+    [SerializeField] private float _shortagePriceMultiplier = 2f;
+    [SerializeField] private float _oversupplyPriceMultiplier = 0.4f;
+    [SerializeField] private float _fullOversupplySaturation = 1.75f;
+
+    private bool _isSubscribedToColony;
+
+    public static TradeManager Instance { get; private set; }
 
     private void Awake()
     {
         if (Instance == null)
         {
             Instance = this;
-            InitializeDemandsIfNeeded();
         }
         else Destroy(gameObject);
+    }
+
+    private void OnEnable()
+    {
+        SubscribeToMarketFactors();
+    }
+
+    private void Start()
+    {
+        SubscribeToMarketFactors();
+    }
+
+    private void OnDisable()
+    {
+        UnsubscribeFromMarketFactors();
     }
 
     public List<TradeProductConfig> GetAllConfigs() => _products;
@@ -73,26 +93,81 @@ public class TradeManager : MonoBehaviour
         return null;
     }
 
+    public bool IsProductUnlocked(string productId)
+    {
+        TradeProductConfig config = GetConfig(productId);
+        if (config == null) return false;
+        return config.RequiredDevelopmentPoints <= 0f || MarsColonyManager.Instance != null
+            && MarsColonyManager.Instance.DevelopmentPoints >= config.RequiredDevelopmentPoints;
+    }
+
+    public int GetAvailableCropCount(string productId)
+    {
+        return LogisticsNetwork.GetTotalAmount(LogisticsResourceType.Crop, productId);
+    }
+
+    public void NotifyStorageChanged()
+    {
+        OnTradeDataChanged?.Invoke();
+    }
+
     public int GetDemand(string productId)
     {
         TradeProductConfig config = GetConfig(productId);
-        if (config == null) return 0;
-        string key = $"Trade_Demand_{productId}";
-        if (!PlayerPrefs.HasKey(key) || PlayerPrefs.GetInt(key) <= 0) RefreshDemand(productId);
-        return PlayerPrefs.GetInt(key, config.MinDemand);
+        if (config == null || MarsColonyManager.Instance == null) return 0;
+        float deficit = Mathf.Max(0f, MarsColonyManager.Instance.GetNutritionTarget(productId)
+            - MarsColonyManager.Instance.GetNutritionStock(productId));
+        return Mathf.CeilToInt(deficit / config.NutritionValue);
     }
 
     public void RefreshDemand(string productId)
     {
-        TradeProductConfig config = GetConfig(productId);
-        if (config == null) return;
-        float multiplier = MarsColonyManager.Instance != null ? MarsColonyManager.Instance.GetDemandMultiplier() : 1f;
-        if (EventManager.Instance != null) multiplier *= EventManager.Instance.GetTotalDemandMultiplier();
-        int minDemand = Mathf.Max(1, Mathf.RoundToInt(config.MinDemand * multiplier));
-        int maxDemand = Mathf.Max(minDemand, Mathf.RoundToInt(config.MaxDemand * multiplier));
-        PlayerPrefs.SetInt($"Trade_Demand_{productId}", UnityEngine.Random.Range(minDemand, maxDemand + 1));
-        PlayerPrefs.Save();
         OnTradeDataChanged?.Invoke();
+    }
+
+    public int GetSellUnitPrice(string productId)
+    {
+        TradeProductConfig config = GetConfig(productId);
+        if (config == null) return 0;
+        return Mathf.Max(1, Mathf.RoundToInt(config.BaseSellPrice * GetPriceMultiplier(config, 0f)));
+    }
+
+    public int CalculateSaleRevenue(string productId, int amount)
+    {
+        TradeProductConfig config = GetConfig(productId);
+        if (config == null || amount <= 0) return 0;
+        float midpointNutrition = amount * config.NutritionValue * 0.5f;
+        float averageMultiplier = GetPriceMultiplier(config, midpointNutrition);
+        return Mathf.Max(amount, Mathf.RoundToInt(amount * config.BaseSellPrice * averageMultiplier));
+    }
+
+    public float GetPriceMultiplier(string productId)
+    {
+        TradeProductConfig config = GetConfig(productId);
+        return config != null ? GetPriceMultiplier(config, 0f) : 1f;
+    }
+
+    public float GetAveragePriceMultiplier()
+    {
+        float total = 0f;
+        int count = 0;
+        for (int i = 0; i < _products.Count; i++)
+        {
+            if (_products[i] == null) continue;
+            total += GetPriceMultiplier(_products[i], 0f);
+            count++;
+        }
+        return count > 0 ? total / count : 1f;
+    }
+
+    public string GetMarketStatusText(string productId)
+    {
+        float saturation = MarsColonyManager.Instance != null
+            ? MarsColonyManager.Instance.GetNutritionSaturation(productId)
+            : 1f;
+        if (saturation < 1f) return "дефицит";
+        if (saturation < 1.5f) return "норма";
+        return "избыток";
     }
 
     public bool ExecuteFlightOrder(IReadOnlyDictionary<string, int> cropsToSell, IReadOnlyDictionary<string, int> seedsToBuy)
@@ -108,23 +183,35 @@ public class TradeManager : MonoBehaviour
             cropsToSell.TryGetValue(config.ProductId, out int sellCount);
             seedsToBuy.TryGetValue(config.ProductId, out int buyCount);
             if (sellCount < 0 || buyCount < 0) return false;
-            if (sellCount > InventoryManager.Instance.GetCropCount(config.ProductId) || sellCount > GetDemand(config.ProductId)) return false;
+            if (buyCount > 0 && !IsProductUnlocked(config.ProductId)) return false;
+            if (sellCount > GetAvailableCropCount(config.ProductId)) return false;
             seedCost += buyCount * config.SeedBuyPrice;
-            if (sellCount > 0 || buyCount > 0) order.Lines.Add(new TradeOrderLine(config.ProductId, sellCount * config.BaseSellPrice, buyCount, sellCount));
+            if (sellCount > 0 || buyCount > 0) order.Lines.Add(new TradeOrderLine(config.ProductId,
+                CalculateSaleRevenue(config.ProductId, sellCount), buyCount, sellCount));
         }
 
         if (order.Lines.Count == 0 || seedCost > InventoryManager.Instance.GetMoney()) return false;
+        order.SeedCost = seedCost;
+        if (seedCost > 0 && !InventoryManager.Instance.RemoveMoney(seedCost)) return false;
+        if (!Shuttle.Instance.BeginLoading(order))
+        {
+            OnFlightCancelled(order);
+            return false;
+        }
         for (int i = 0; i < order.Lines.Count; i++)
         {
             TradeOrderLine line = order.Lines[i];
             if (line.DeliveredCrops <= 0) continue;
-            InventoryManager.Instance.RemoveCrops(line.ProductId, line.DeliveredCrops);
-            PlayerPrefs.SetInt($"Trade_Demand_{line.ProductId}", Mathf.Max(0, GetDemand(line.ProductId) - line.DeliveredCrops));
+            if (!LogisticsNetwork.TryAssignShipment(LogisticsResourceType.Crop, line.ProductId,
+                line.DeliveredCrops, Shuttle.Instance))
+            {
+                Debug.LogError($"Не удалось назначить груз для шаттла: {line.ProductId} x{line.DeliveredCrops}");
+                Shuttle.Instance.CancelLoading();
+                return false;
+            }
         }
-        if (seedCost > 0) InventoryManager.Instance.RemoveMoney(seedCost);
         PlayerPrefs.Save();
         OnTradeDataChanged?.Invoke();
-        Shuttle.Instance.LaunchFlight(order);
         return true;
     }
 
@@ -135,15 +222,62 @@ public class TradeManager : MonoBehaviour
         {
             TradeOrderLine line = order.Lines[i];
             if (line.RewardMoney > 0) InventoryManager.Instance.AddMoney(line.RewardMoney);
-            if (line.DeliveredSeeds > 0) InventoryManager.Instance.AddSeeds(line.ProductId, line.DeliveredSeeds);
+            for (int seedIndex = 0; seedIndex < line.DeliveredSeeds; seedIndex++)
+            {
+                int column = seedIndex % 3;
+                int row = seedIndex / 3;
+                Vector3 offset = new Vector3((column - 1) * 0.55f, 0.45f, row * 0.55f);
+                LogisticsResourceItem.Spawn(LogisticsResourceType.Seed, line.ProductId, 1,
+                    Shuttle.Instance.LogisticsPosition + offset);
+            }
             if (line.DeliveredCrops > 0) MarsColonyManager.Instance?.OnCropsDelivered(line.ProductId, line.DeliveredCrops);
-            if (PlayerPrefs.GetInt($"Trade_Demand_{line.ProductId}", 0) <= 0) RefreshDemand(line.ProductId);
         }
         OnTradeDataChanged?.Invoke();
     }
 
-    private void InitializeDemandsIfNeeded()
+    public void OnFlightCancelled(TradeFlightOrder order)
     {
-        for (int i = 0; i < _products.Count; i++) if (_products[i] != null) GetDemand(_products[i].ProductId);
+        if (order == null) return;
+        if (order.SeedCost > 0) InventoryManager.Instance?.AddMoney(order.SeedCost);
+        PlayerPrefs.Save();
+        OnTradeDataChanged?.Invoke();
+    }
+
+    private float GetPriceMultiplier(TradeProductConfig config, float additionalNutrition)
+    {
+        if (config == null || MarsColonyManager.Instance == null) return 1f;
+        float saturation = MarsColonyManager.Instance.GetNutritionSaturation(config.ProductId,
+            additionalNutrition);
+        if (saturation < 1f)
+        {
+            return Mathf.Lerp(Mathf.Max(1f, _shortagePriceMultiplier), 1f, Mathf.Clamp01(saturation));
+        }
+
+        float oversupplyProgress = Mathf.InverseLerp(1f, Mathf.Max(1.01f, _fullOversupplySaturation),
+            saturation);
+        return Mathf.Lerp(1f, Mathf.Clamp(_oversupplyPriceMultiplier, 0.05f, 1f), oversupplyProgress);
+    }
+
+    private void SubscribeToMarketFactors()
+    {
+        if (!_isSubscribedToColony && MarsColonyManager.Instance != null)
+        {
+            MarsColonyManager.Instance.OnColonyDataChanged += HandleMarketFactorsChanged;
+            _isSubscribedToColony = true;
+        }
+    }
+
+    private void UnsubscribeFromMarketFactors()
+    {
+        if (_isSubscribedToColony && MarsColonyManager.Instance != null)
+        {
+            MarsColonyManager.Instance.OnColonyDataChanged -= HandleMarketFactorsChanged;
+        }
+        _isSubscribedToColony = false;
+    }
+
+    private void HandleMarketFactorsChanged()
+    {
+        OnTradeDataChanged?.Invoke();
     }
 }

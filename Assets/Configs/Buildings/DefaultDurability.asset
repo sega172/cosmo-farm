@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6ded4ecfcb9f80740b56b6798961f002, type: 3}
   m_Name: DefaultDurability
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDurabilityConfig
-  _checkInterval: 45
-  _baseBreakdownChance: 0.03
-  _damagedEfficiencyMultiplier: 0.55
+  _checkInterval: 60
+  _baseBreakdownChance: 0.025
+  _damagedEfficiencyMultiplier: 0.65
   _repairDuration: 6

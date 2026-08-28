@@ -17,6 +17,6 @@ MonoBehaviour:
     \u0413\u0415\u041D\u0415\u0420\u0410\u0422\u041E\u0420"
   _category: 4
   _prefab: {fileID: 8658521282287487299, guid: e1c9720faae494b45834830747acc72d, type: 3}
-  _constructionCost: 800
+  _constructionCost: 900
   _demolitionRefundRatio: 0.5
   _durabilityConfig: {fileID: 11400000, guid: 0bf28514732095c4f8aa0191e7ee9105, type: 2}

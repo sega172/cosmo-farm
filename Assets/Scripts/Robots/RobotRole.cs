@@ -3,7 +3,8 @@ public enum RobotRole
     Cleaner,
     Farmer,
     Engineer,
-    Universal
+    Universal,
+    Carrier
 }
 
 public enum RobotTaskType
@@ -13,6 +14,7 @@ public enum RobotTaskType
     HarvestCrop,
     ReconfigurePlot,
     RepairEquipment,
+    PickupResource,
     DeliverResource,
     ChargeBattery,
     RescueRobot

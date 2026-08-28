@@ -20,6 +20,7 @@ public class InventoryUI : MonoBehaviour
     private void OnEnable()
     {
         Subscribe();
+        Warehouse.StorageChanged += UpdateUI;
         AddButtonListeners();
         UpdateUI();
     }
@@ -42,6 +43,7 @@ public class InventoryUI : MonoBehaviour
 
     private void OnDisable()
     {
+        Warehouse.StorageChanged -= UpdateUI;
         Unsubscribe();
         RemoveButtonListeners();
     }
@@ -142,8 +144,9 @@ public class InventoryUI : MonoBehaviour
             if (config == null) continue;
 
             int amount = _showSeeds
-                ? InventoryManager.Instance.GetSeedCount(config.ProductId)
-                : InventoryManager.Instance.GetCropCount(config.ProductId);
+                ? LogisticsNetwork.GetTotalAmount(LogisticsResourceType.Seed, config.ProductId)
+                    + InventoryManager.Instance.GetSeedCount(config.ProductId)
+                : LogisticsNetwork.GetTotalAmount(LogisticsResourceType.Crop, config.ProductId);
 
             content.Append(config.DisplayName);
             content.Append("  <color=#A9D8B2>");

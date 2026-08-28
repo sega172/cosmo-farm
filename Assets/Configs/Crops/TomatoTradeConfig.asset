@@ -14,10 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TradeProductConfig
   _productId: tomato
   _displayName: "\u0422\u043E\u043C\u0430\u0442\u044B"
-  _baseSellPrice: 80
-  _seedBuyPrice: 32
+  _baseSellPrice: 42
+  _seedBuyPrice: 22
   _minDemand: 2
   _maxDemand: 6
-  _foodValue: 22
-  _developmentValue: 50
+  _foodValue: 19
+  _developmentValue: 3
   _developmentCap: 600
+  _requiredDevelopmentPoints: 220

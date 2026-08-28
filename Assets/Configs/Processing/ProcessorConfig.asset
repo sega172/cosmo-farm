@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9c83d5213c3f21045baf583178ee860f, type: 3}
   m_Name: ProcessorConfig
   m_EditorClassIdentifier: Assembly-CSharp::ProcessorConfig
-  _energyConsumptionRate: 12
+  _energyConsumptionRate: 10
   _recipes:
   - {fileID: 11400000, guid: 7ad2d24955213544dac0145acec54679, type: 2}
   - {fileID: 11400000, guid: b3ae229963e804b478aad0e6f5e168a6, type: 2}

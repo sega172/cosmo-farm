@@ -6,7 +6,8 @@ public enum BuildingCategory
     Farming,
     Energy,
     Science,
-    Processing
+    Processing,
+    Logistics
 }
 
 [CreateAssetMenu(fileName = "BuildingDefinition", menuName = "CosmoFarm/BuildingDefinition")]

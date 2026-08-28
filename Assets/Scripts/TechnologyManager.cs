@@ -202,6 +202,7 @@ public class TechnologyManager : MonoBehaviour, IBuildingDurabilityModifierProvi
 
     private void SaveTechnologyProgress()
     {
+        if (GameSessionReset.IsSaveBlockedFor(this)) return;
         if (!_isDirty && PlayerPrefs.HasKey(_pointsSaveKey)) return;
 
         TechnologyUnlockSaveData data = new TechnologyUnlockSaveData();

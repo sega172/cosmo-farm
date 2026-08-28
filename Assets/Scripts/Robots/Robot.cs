@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 public enum RobotState
@@ -25,10 +26,13 @@ public class Robot : MonoBehaviour
     [SerializeField] private float _moveBatteryDrainPerSec = 1.5f;
     [SerializeField] private float _workBatteryDrainPerSec = 2.5f;
     [SerializeField] private float _lowBatteryThresholdPercent = 0.30f;
+    [SerializeField] private float _dischargedMoveSpeedMultiplier = 0.25f;
+    [SerializeField] private int _baseCargoCapacity = 5;
     [SerializeField] private Material _universalMaterial;
     [SerializeField] private Material _engineerMaterial;
     [SerializeField] private Material _farmerMaterial;
     [SerializeField] private Material _cleanerMaterial;
+    [SerializeField] private Material _carrierMaterial;
     [SerializeField] private Renderer _headRenderer;
     [SerializeField] private Renderer _bodyRenderer;
 
@@ -36,15 +40,47 @@ public class Robot : MonoBehaviour
     private RobotTask _currentTask;
     private float _workTimer;
     private LineRenderer _lineRenderer;
+    private readonly List<LogisticsResourceItem> _carriedResources = new List<LogisticsResourceItem>();
 
     public RobotRole CurrentRole => _currentRole;
     public RobotState State => _state;
     public RobotTask CurrentTask => _currentTask;
     public float MaxBattery => _maxBattery;
     public float CurrentBattery => _currentBattery;
+    public float MoveSpeed => Mathf.Max(0.01f, _moveSpeed * (IsDischarged ? _dischargedMoveSpeedMultiplier : 1f));
     public float BatteryPercent => _maxBattery > 0f ? Mathf.Clamp01(_currentBattery / _maxBattery) : 0f;
     public bool IsLowBattery => BatteryPercent < _lowBatteryThresholdPercent;
-    public bool IsDischarged => _state == RobotState.Discharged;
+    public bool IsDischarged => _currentBattery <= 0f;
+    public int CargoCapacity
+    {
+        get
+        {
+            float multiplier = TechnologyManager.Instance != null
+                ? TechnologyManager.Instance.GetModifier(TechnologyModifierType.RobotCargoCapacity)
+                : 1f;
+            return Mathf.Max(1, Mathf.RoundToInt(_baseCargoCapacity * multiplier));
+        }
+    }
+    public int CargoAmount
+    {
+        get
+        {
+            int amount = 0;
+            for (int i = _carriedResources.Count - 1; i >= 0; i--)
+            {
+                if (_carriedResources[i] == null)
+                {
+                    _carriedResources.RemoveAt(i);
+                    continue;
+                }
+                amount += _carriedResources[i].Amount;
+            }
+            return amount;
+        }
+    }
+    public bool HasCargo => CargoAmount > 0;
+    public bool HasFreeCargoSpace => CargoAmount < CargoCapacity;
+    public IReadOnlyList<LogisticsResourceItem> CarriedResources => _carriedResources;
 
     public string RobotName
     {
@@ -160,13 +196,14 @@ public class Robot : MonoBehaviour
         _currentRole = newRole;
 
         CancelTask();
+        if (!CanTransportCargo(newRole)) DropAllCargo();
         ApplyRoleMaterial();
         OnRoleChanged?.Invoke(this);
     }
 
     public void AssignTask(RobotTask task)
     {
-        if (task == null) return;
+        if (task == null || (IsLowBattery && task.TaskType != RobotTaskType.ChargeBattery)) return;
 
         _currentTask = task;
         _state = RobotState.MovingToTask;
@@ -181,17 +218,30 @@ public class Robot : MonoBehaviour
             {
                 condition.CancelRepair();
             }
-            else if (_currentTask.TaskType == RobotTaskType.ChargeBattery && _currentTask.TargetComponent is RobotChargingStation station)
+            else if (_currentTask.TaskType == RobotTaskType.ChargeBattery
+                && _currentTask.TargetComponent is IRobotChargingPoint chargingPoint)
             {
-                station.ReleaseSlot(this);
+                chargingPoint.ReleaseSlot(this);
+            }
+            else if (_currentTask.TaskType == RobotTaskType.PickupResource
+                && _currentTask.TargetComponent is LogisticsResourceItem targetResource)
+            {
+                if (_currentTask.ResourceItems == null)
+                {
+                    targetResource.ReleaseReservation(this);
+                }
+                else
+                {
+                    for (int i = 0; i < _currentTask.ResourceItems.Count; i++)
+                    {
+                        _currentTask.ResourceItems[i]?.ReleaseReservation(this);
+                    }
+                }
             }
         }
 
         _currentTask = null;
-        if (_state != RobotState.Discharged && _state != RobotState.Charging)
-        {
-            _state = RobotState.Idle;
-        }
+        _state = IsDischarged ? RobotState.Discharged : RobotState.Idle;
         _workTimer = 0f;
         if (_progressBar != null)
         {
@@ -227,9 +277,9 @@ public class Robot : MonoBehaviour
     public void Discharge()
     {
         _currentBattery = 0f;
-        if (_currentTask != null && _currentTask.TargetComponent is RobotChargingStation station)
+        if (_currentTask != null && _currentTask.TargetComponent is IRobotChargingPoint chargingPoint)
         {
-            station.ReleaseSlot(this);
+            chargingPoint.ReleaseSlot(this);
         }
         CancelTask();
         _state = RobotState.Discharged;
@@ -246,6 +296,96 @@ public class Robot : MonoBehaviour
         if (_lineRenderer != null) _lineRenderer.enabled = false;
         if (_progressBar != null) _progressBar.SetVisible(false);
         RobotManager.Instance?.NotifyTaskTargetsChanged();
+    }
+
+    public bool TryPickupResource(LogisticsResourceItem resourceItem)
+    {
+        if (resourceItem == null || CargoAmount + resourceItem.Amount > CargoCapacity
+            || !resourceItem.TryAttachTo(this, _carriedResources.Count)) return false;
+        _carriedResources.Add(resourceItem);
+        return true;
+    }
+
+    public bool TryDeliverResource(Component destination)
+    {
+        if (!HasCargo || destination == null) return false;
+
+        bool deliveredAny = false;
+        for (int i = _carriedResources.Count - 1; i >= 0; i--)
+        {
+            LogisticsResourceItem resource = _carriedResources[i];
+            if (resource == null)
+            {
+                _carriedResources.RemoveAt(i);
+                continue;
+            }
+
+            bool delivered = false;
+            bool keepPhysicalItem = false;
+            if (destination is Shuttle shuttle && resource.Destination == shuttle)
+            {
+                delivered = shuttle.TryReceiveCargo(resource.ResourceType, resource.ResourceId, resource.Amount);
+            }
+            else if (destination is Warehouse warehouse && resource.Destination is not Shuttle
+                && (resource.ResourceType != LogisticsResourceType.Seed || CanTransportCargo(_currentRole)))
+            {
+                delivered = warehouse.TryStoreItem(resource);
+                keepPhysicalItem = delivered;
+            }
+            else if (destination is Plot plot && resource.Destination == plot)
+            {
+                delivered = plot.TryStoreSeed(resource.ResourceType, resource.ResourceId, resource.Amount);
+            }
+            if (!delivered) continue;
+
+            _carriedResources.RemoveAt(i);
+            if (!keepPhysicalItem) Destroy(resource.gameObject);
+            deliveredAny = true;
+        }
+        RepositionCargo();
+        return deliveredAny;
+    }
+
+    public int DropAllCargo()
+    {
+        int droppedAmount = 0;
+        int cargoSlots = Mathf.Max(1, _carriedResources.Count);
+        for (int i = _carriedResources.Count - 1; i >= 0; i--)
+        {
+            LogisticsResourceItem resource = _carriedResources[i];
+            _carriedResources.RemoveAt(i);
+            if (resource == null) continue;
+
+            float angle = 360f * i / cargoSlots;
+            Vector3 offset = Quaternion.Euler(0f, angle, 0f) * Vector3.forward * 1.1f;
+            resource.Detach(transform.position + offset + Vector3.up * 0.2f);
+            droppedAmount += resource.Amount;
+        }
+
+        if (droppedAmount <= 0) return 0;
+        TradeManager.Instance?.NotifyStorageChanged();
+        RobotManager.Instance?.NotifyTaskTargetsChanged();
+        return droppedAmount;
+    }
+
+    public bool HasCargoFor(Component destination)
+    {
+        if (destination == null) return false;
+        for (int i = 0; i < _carriedResources.Count; i++)
+        {
+            if (_carriedResources[i] != null && _carriedResources[i].Destination == destination) return true;
+        }
+        return false;
+    }
+
+    public Component GetPreferredCargoDestination()
+    {
+        for (int i = 0; i < _carriedResources.Count; i++)
+        {
+            LogisticsResourceItem item = _carriedResources[i];
+            if (item != null && item.Destination != null) return item.Destination;
+        }
+        return null;
     }
 
     public void ApplyRoleMaterial()
@@ -269,6 +409,7 @@ public class Robot : MonoBehaviour
             RobotRole.Engineer => _engineerMaterial,
             RobotRole.Farmer => _farmerMaterial,
             RobotRole.Cleaner => _cleanerMaterial,
+            RobotRole.Carrier => _carrierMaterial != null ? _carrierMaterial : _universalMaterial,
             _ => _universalMaterial
         };
 
@@ -287,14 +428,19 @@ public class Robot : MonoBehaviour
             return;
         }
 
-        _currentBattery -= _moveBatteryDrainPerSec * Time.deltaTime;
-        if (_currentBattery <= 0f)
+        bool isMovingToCharge = _currentTask.TaskType == RobotTaskType.ChargeBattery;
+        if (!IsDischarged)
+        {
+            _currentBattery = Mathf.Max(0f, _currentBattery - _moveBatteryDrainPerSec * Time.deltaTime);
+        }
+
+        if (IsDischarged && !isMovingToCharge)
         {
             Discharge();
             return;
         }
 
-        if (IsLowBattery && _currentTask.TaskType != RobotTaskType.ChargeBattery && _currentTask.TaskType != RobotTaskType.RescueRobot)
+        if (IsLowBattery && _currentTask.TaskType != RobotTaskType.ChargeBattery)
         {
             CancelTask();
             RobotManager.Instance?.NotifyTaskTargetsChanged();
@@ -302,7 +448,16 @@ public class Robot : MonoBehaviour
         }
 
         Vector3 targetPos = _currentTask.TargetPosition;
-        transform.position = Vector3.MoveTowards(transform.position, targetPos, _moveSpeed * Time.deltaTime);
+        float arrivalDistance = _currentTask.TargetComponent is Plot plot
+            ? plot.RobotInteractionRadius
+            : _currentTask.TaskType == RobotTaskType.RescueRobot ? 0.8f : 0.3f;
+        if (Vector3.Distance(transform.position, targetPos) <= arrivalDistance)
+        {
+            BeginCurrentTask();
+            return;
+        }
+
+        transform.position = Vector3.MoveTowards(transform.position, targetPos, MoveSpeed * Time.deltaTime);
 
         Vector3 direction = (targetPos - transform.position);
         direction.y = 0f;
@@ -311,25 +466,28 @@ public class Robot : MonoBehaviour
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), Time.deltaTime * 10f);
         }
 
-        float arrivalDistance = _currentTask.TaskType == RobotTaskType.RescueRobot ? 0.8f : 0.3f;
-
         if (Vector3.Distance(transform.position, targetPos) <= arrivalDistance)
         {
-            if (_currentTask.TaskType == RobotTaskType.ChargeBattery)
-            {
-                _state = RobotState.Charging;
-                if (_lineRenderer != null) _lineRenderer.enabled = false;
-            }
-            else
-            {
-                _state = RobotState.Working;
-                _workTimer = 0f;
-                if (_progressBar != null)
-                {
-                    _progressBar.SetProgress(0f);
-                    _progressBar.SetVisible(true);
-                }
-            }
+            BeginCurrentTask();
+        }
+    }
+
+    private void BeginCurrentTask()
+    {
+        if (_currentTask == null) return;
+        if (_currentTask.TaskType == RobotTaskType.ChargeBattery)
+        {
+            _state = RobotState.Charging;
+            if (_lineRenderer != null) _lineRenderer.enabled = false;
+            return;
+        }
+
+        _state = RobotState.Working;
+        _workTimer = 0f;
+        if (_progressBar != null)
+        {
+            _progressBar.SetProgress(0f);
+            _progressBar.SetVisible(true);
         }
     }
 
@@ -348,7 +506,7 @@ public class Robot : MonoBehaviour
             return;
         }
 
-        if (IsLowBattery && _currentTask.TaskType != RobotTaskType.ChargeBattery && _currentTask.TaskType != RobotTaskType.RescueRobot)
+        if (IsLowBattery && _currentTask.TaskType != RobotTaskType.ChargeBattery)
         {
             CancelTask();
             RobotManager.Instance?.NotifyTaskTargetsChanged();
@@ -407,6 +565,12 @@ public class Robot : MonoBehaviour
                     condition.CompleteRepair();
                 }
                 break;
+            case RobotTaskType.PickupResource:
+                TryPickupResources(task.ResourceItems);
+                break;
+            case RobotTaskType.DeliverResource:
+                TryDeliverResource(task.TargetComponent);
+                break;
             case RobotTaskType.RescueRobot:
                 if (task.TargetComponent is Robot targetRobot && targetRobot.State == RobotState.Discharged)
                 {
@@ -447,6 +611,7 @@ public class Robot : MonoBehaviour
             RobotRole.Cleaner => "Очиститель",
             RobotRole.Farmer => "Фермер",
             RobotRole.Engineer => "Инженер",
+            RobotRole.Carrier => "Носильщик",
             RobotRole.Universal => "Универсал",
             _ => "Робот"
         };
@@ -458,10 +623,14 @@ public class Robot : MonoBehaviour
         string stateText = _state switch
         {
             RobotState.Idle => "<color=#8E8E93>Ожидание</color>",
+            RobotState.MovingToTask when IsDischarged =>
+                "<color=#FF9500>Разряжен — движется к зарядке (25% скорости)</color>",
             RobotState.MovingToTask => "<color=#5AC8FA>В пути к задаче</color>",
             RobotState.Working => "<color=#34C759>Выполняет задачу</color>",
+            RobotState.Charging when _currentTask?.TargetComponent is SolarPanel =>
+                "<color=#5AC8FA>Заряжается от солнечной панели</color>",
             RobotState.Charging => "<color=#5AC8FA>Заряжается на станции</color>",
-            RobotState.Discharged => "<color=#FF3B30>РАЗРЯЖЕН (ТРЕБУЕТСЯ ИНЖЕНЕР)</color>",
+            RobotState.Discharged => "<color=#FF3B30>РАЗРЯЖЕН — ИЩЕТ ЗАРЯДКУ</color>",
             _ => string.Empty
         };
 
@@ -478,6 +647,8 @@ public class Robot : MonoBehaviour
                 RobotTaskType.HarvestCrop => "Сбор урожая",
                 RobotTaskType.ReconfigurePlot => "Перестройка грядки",
                 RobotTaskType.RepairEquipment => "Ремонт оборудования",
+                RobotTaskType.PickupResource => "Подбор груза",
+                RobotTaskType.DeliverResource => "Доставка груза",
                 RobotTaskType.ChargeBattery => "Зарядка аккумулятора",
                 RobotTaskType.RescueRobot => "Спасение разряженного робота",
                 _ => "Работа"
@@ -485,6 +656,35 @@ public class Robot : MonoBehaviour
             taskText = $"\nЗадача: <color=#FFCC00>{typeText}</color>";
         }
 
-        return $"<b>{RobotName}</b>\nРоль: {roleName}\n{battText}\nСтатус: {stateText}{taskText}";
+        string cargoText = $"\nГруз: <color=#FF9F0A>{CargoAmount}/{CargoCapacity}</color>";
+        return $"<b>{RobotName}</b>\nРоль: {roleName}\n{battText}{cargoText}\nСтатус: {stateText}{taskText}";
+    }
+
+    private void RepositionCargo()
+    {
+        for (int i = 0; i < _carriedResources.Count; i++)
+        {
+            LogisticsResourceItem resource = _carriedResources[i];
+            if (resource == null) continue;
+            int column = i % 3;
+            int row = i / 3;
+            resource.transform.localPosition = new Vector3((column - 1) * 0.48f, 1.45f + row * 0.42f, 0.55f);
+        }
+    }
+
+    private void TryPickupResources(IReadOnlyList<LogisticsResourceItem> resourceItems)
+    {
+        if (resourceItems == null) return;
+        for (int i = 0; i < resourceItems.Count && HasFreeCargoSpace; i++)
+        {
+            LogisticsResourceItem resourceItem = resourceItems[i];
+            if (resourceItem == null) continue;
+            if (!TryPickupResource(resourceItem)) resourceItem.ReleaseReservation(this);
+        }
+    }
+
+    private bool CanTransportCargo(RobotRole role)
+    {
+        return role == RobotRole.Carrier || role == RobotRole.Universal;
     }
 }

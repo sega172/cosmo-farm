@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class InventoryManager : MonoBehaviour
@@ -8,7 +10,7 @@ public class InventoryManager : MonoBehaviour
     public static InventoryManager Instance { get; private set; }
 
     [SerializeField] private int _defaultStartingSeeds = 5;
-    [SerializeField] private int _defaultStartingMoney = 50;
+    [SerializeField] private int _defaultStartingMoney = 550;
 
     private void Awake()
     {
@@ -23,6 +25,12 @@ public class InventoryManager : MonoBehaviour
         }
     }
 
+    private IEnumerator Start()
+    {
+        yield return null;
+        MigrateLegacySeedsToLogistics();
+    }
+
     public int GetMoney()
     {
         return PlayerPrefs.GetInt("Inventory_Money", 0);
@@ -30,7 +38,7 @@ public class InventoryManager : MonoBehaviour
 
     public void AddMoney(int amount)
     {
-        if (amount <= 0) return;
+        if (amount <= 0 || GameSessionReset.IsSaveBlockedFor(this)) return;
         int current = GetMoney();
         PlayerPrefs.SetInt("Inventory_Money", current + amount);
         PlayerPrefs.Save();
@@ -39,6 +47,7 @@ public class InventoryManager : MonoBehaviour
 
     public bool RemoveMoney(int amount)
     {
+        if (GameSessionReset.IsSaveBlockedFor(this)) return false;
         int current = GetMoney();
         if (current >= amount)
         {
@@ -67,7 +76,7 @@ public class InventoryManager : MonoBehaviour
 
     public void AddCrops(string cropId, int amount)
     {
-        if (amount <= 0) return;
+        if (amount <= 0 || GameSessionReset.IsSaveBlockedFor(this)) return;
         int current = GetCropCount(cropId);
         PlayerPrefs.SetInt($"Inventory_Crop_{cropId}", current + amount);
         PlayerPrefs.Save();
@@ -76,6 +85,7 @@ public class InventoryManager : MonoBehaviour
 
     public bool RemoveCrops(string cropId, int amount)
     {
+        if (GameSessionReset.IsSaveBlockedFor(this)) return false;
         int current = GetCropCount(cropId);
         if (current >= amount)
         {
@@ -89,7 +99,7 @@ public class InventoryManager : MonoBehaviour
 
     public void AddSeeds(string cropId, int amount)
     {
-        if (amount <= 0) return;
+        if (amount <= 0 || GameSessionReset.IsSaveBlockedFor(this)) return;
         int current = GetSeedCount(cropId);
         PlayerPrefs.SetInt($"Inventory_Seed_{cropId}", current + amount);
         PlayerPrefs.Save();
@@ -98,6 +108,7 @@ public class InventoryManager : MonoBehaviour
 
     public bool RemoveSeeds(string cropId, int amount)
     {
+        if (GameSessionReset.IsSaveBlockedFor(this)) return false;
         int current = GetSeedCount(cropId);
         if (current >= amount)
         {
@@ -111,7 +122,7 @@ public class InventoryManager : MonoBehaviour
 
     public void AddBiofuel(int amount)
     {
-        if (amount <= 0) return;
+        if (amount <= 0 || GameSessionReset.IsSaveBlockedFor(this)) return;
         PlayerPrefs.SetInt("Inventory_Biofuel", GetBiofuelCount() + amount);
         PlayerPrefs.Save();
         OnInventoryChanged?.Invoke();
@@ -119,6 +130,7 @@ public class InventoryManager : MonoBehaviour
 
     public bool RemoveBiofuel(int amount)
     {
+        if (GameSessionReset.IsSaveBlockedFor(this)) return false;
         int current = GetBiofuelCount();
         if (amount <= 0 || current < amount) return false;
 
@@ -130,6 +142,8 @@ public class InventoryManager : MonoBehaviour
 
     private void InitializeInventoryIfNeeded()
     {
+        if (GameSessionReset.IsSaveBlockedFor(this)) return;
+
         if (!PlayerPrefs.HasKey("Inventory_Initialized"))
         {
             PlayerPrefs.SetInt("Inventory_Seed_redis", _defaultStartingSeeds);
@@ -143,5 +157,29 @@ public class InventoryManager : MonoBehaviour
             PlayerPrefs.SetInt("Inventory_Initialized_Money", 1);
             PlayerPrefs.Save();
         }
+    }
+
+    private void MigrateLegacySeedsToLogistics()
+    {
+        if (GameSessionReset.IsSaveBlockedFor(this)) return;
+
+        List<TradeProductConfig> configs = TradeManager.Instance?.GetAllConfigs();
+        if (configs == null) return;
+        bool changed = false;
+        for (int i = 0; i < configs.Count; i++)
+        {
+            TradeProductConfig config = configs[i];
+            if (config == null) continue;
+            int legacyAmount = GetSeedCount(config.ProductId);
+            if (legacyAmount <= 0) continue;
+            int stored = Warehouse.TryStoreAcrossWarehouses(LogisticsResourceType.Seed,
+                config.ProductId, legacyAmount);
+            if (stored <= 0) continue;
+            PlayerPrefs.SetInt($"Inventory_Seed_{config.ProductId}", legacyAmount - stored);
+            changed = true;
+        }
+        if (!changed) return;
+        PlayerPrefs.Save();
+        OnInventoryChanged?.Invoke();
     }
 }
